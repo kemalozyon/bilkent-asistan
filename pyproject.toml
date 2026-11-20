@@ -1,0 +1,63 @@
+[project]
+name = "bilkent-asistan"
+version = "0.1.0"
+description = "Bilkent öğrencisinin kendi bilgisayarında çalışan, Moodle, STARS ve okul mailini tek yerde toplayan açık kaynak AI asistanı."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Kemal Özyön" }]
+keywords = ["bilkent", "moodle", "stars", "mcp", "student", "assistant"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Natural Language :: Turkish",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Education",
+]
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2",
+    "keyring>=25",
+    "typer>=0.12",
+    "playwright>=1.65.0",
+    "beautifulsoup4>=4.15.0",
+    "pypdf>=5",
+    "mcp>=2.3",
+]
+
+[project.scripts]
+bilkent = "bilkent_asistan.interfaces.cli:app"
+# `uvx bilkent-asistan ...` paket adıyla çalışsın diye aynı komut
+bilkent-asistan = "bilkent_asistan.interfaces.cli:app"
+
+[project.optional-dependencies]
+app = [
+    "fastapi>=0.162.5",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bilkent_asistan"]
+artifacts = ["src/bilkent_asistan/ui_dist/*.html"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/bilkent_asistan", "tests", "README.md", "pyproject.toml"]
+artifacts = ["src/bilkent_asistan/ui_dist/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,25 @@
+/* Masaüstü kabuğu (Tauri). Görünümlerin kendi stilleri style.css'te. */
+.app { min-height: 100vh; }
+.tabs { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 8px 12px;
+  background: var(--bg); border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; background: transparent; color: var(--fg2); padding: 6px 10px; border-radius: var(--radius); cursor: pointer; font: inherit; }
+.tabs button.active { background: var(--bg2); color: var(--fg); font-weight: 600; }
+.tabs .spacer { flex: 1; }
+.toolbar { padding: 12px 16px 0; }
+.toolbar select, .card input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 6px 8px; }
+.card { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 8px; max-width: 520px; }
+.card h3 { margin: 0; font-size: 15px; }
+.card label { display: grid; gap: 4px; color: var(--fg2); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row.end { justify-content: flex-end; }
+button.primary { background: var(--accent); color: #fff; border: 0; }
+button { font: inherit; padding: 6px 12px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--bg2); color: var(--fg); cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+.muted { color: var(--fg2); }
+.small { font-size: 12px; }
+.ok { color: var(--accent); }
+.modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / .35); display: grid; place-items: center; z-index: 10; }
+.modal { background: var(--bg); color: var(--fg); border-radius: var(--radius); padding: 16px; max-width: 440px; width: calc(100% - 32px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
+.modal p { white-space: pre-wrap; margin-top: 0; }

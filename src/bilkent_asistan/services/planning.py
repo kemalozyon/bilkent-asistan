@@ -1,0 +1,709 @@
+"""Planlama yardımcıları (M4'ün ilk parçası): not hesabı, devam sınırı, sınav çakışması, takvim.
+
+Hepsi yalnızca lokal depodan okur. Buradaki sayılar STARS'ın ya da hocanın değil, bizim
+hesabımızdır; her çıktı bunu ve varsayımlarını (ör. dönem 14 hafta) açıkça söyler.
+
+FZ kuralı syllabus'ta serbest metindir. Yalnızca anlamı açık iki kalıp makineyle okunur:
+devam yüzdesi ("attendance below 70%", "miss more than 50%") ve "N points (out of M)".
+Gerisi metin olarak gösterilir; karar kullanıcının.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from bilkent_asistan.services.common import item_view
+from bilkent_asistan.services.stars import WEEKDAYS_TR, day_blocks, hours_value
+from bilkent_asistan.services.syllabus_rules import parse_attendance, parse_points
+from bilkent_asistan.store import read
+from bilkent_asistan.store.repo import Store
+from bilkent_asistan.timeutil import from_iso, to_iso
+
+SEMESTER_WEEKS = 14          # Bilkent dönemi ~14 ders haftası (varsayım; çıktıda söylenir)
+DEFAULT_TARGETS = (50, 60, 70, 80, 90)
+CONFLICT_DAYS = 21
+
+
+# -- FZ kuralı ------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class FzRule:
+    """Eski tek-satır görünüm (STARS metni). Yeni kod `syllabus_rules.unified_for` kullanır."""
+    text: str | None
+    min_attendance: float | None   # yüzde; ör. 70.0
+    points_needed: float | None    # finalden önce toplanması gereken puan
+    points_out_of: float | None
+
+
+def parse_fz(text: str | None) -> FzRule:
+    t = text or ""
+    pct = next((r.value for r in parse_attendance(t) if r.kind == "min_percent"), None)
+    pts = next((p for p in parse_points(t) if p.kind == "points" and re.search(r"(?i)out\s+of", p.raw_text)), None)
+    return FzRule(text or None, pct, pts.threshold if pts else None, pts.out_of if pts else None)
+
+
+# -- devam sınırı ----------------------------------------------------------------------------------
+
+def _is_lab(text: str | None) -> bool:
+    return bool(re.search(r"(?i)\blab", text or ""))
+
+
+def weekly_hours(store: Store, scope: str = "all") -> dict[int, int]:
+    """Programdaki (yedek olmayan) saat sayısı, ders başına. scope: lecture | lab | all (STARS `kind`'ına göre)."""
+    out: dict[int, int] = defaultdict(int)
+    for r in store.conn.execute("SELECT course_id, kind FROM schedule WHERE spare = 0 AND course_id IS NOT NULL"):
+        lab = _is_lab(r["kind"])
+        if scope == "all" or (scope == "lab") == lab:
+            out[int(r["course_id"])] += 1
+    return dict(out)
+
+
+_SEVERITY = ("ok", "warning", "critical", "exceeded")
+
+
+def _status(left: float | None, wk: int | None, below: bool) -> str:
+    """Tek karar alanı. exceeded: pay bitti (kalan < 0); critical: bir haftalık dersten az pay kaldı;
+    warning: iki haftalıktan az pay ya da STARS oranı şu an sınırın altında; ok: diğerleri."""
+    if left is not None and left < 0:
+        return "exceeded"
+    if left is not None and wk and left < wk:
+        return "critical"
+    if below or (left is not None and wk and left < 2 * wk):
+        return "warning"
+    return "ok"
+
+
+def _scope_records(rows: list[Any], scope: str, has_lab_rule: bool) -> list[Any]:
+    """STARS kayıtları kapsama: başlığında "lab" geçenler lab; ayrı lab kuralı varsa geri kalanı derstir."""
+    if scope == "lab":
+        return [r for r in rows if _is_lab(r["title"])]
+    if scope == "lecture" or has_lab_rule:
+        return [r for r in rows if not _is_lab(r["title"])]
+    return rows
+
+
+def course_attendance_limits(store: Store, course_id: int, ratio: float | None = None) -> list[dict[str, Any]]:
+    """Dersin birleşik syllabus'taki her devam kuralı için sınır ve kalan pay.
+
+    - max_missed_hours: sınır doğrudan saattir (hafta varsayımı yok).
+    - min_percent: izin = (1 − yüzde) × haftalık saat × hafta; hafta syllabus'taki haftalık programdan,
+      yoksa SEMESTER_WEEKS varsayımı (çıktıda `weeks_source`).
+    """
+    from bilkent_asistan.services.syllabus_rules import unified_for
+
+    u = unified_for(store.conn, course_id)
+    if not u.attendance_rules:
+        return []
+    rows = read.attendance(store.conn, course_id)
+    has_lab_rule = any(r.scope == "lab" for r, _ in u.attendance_rules)
+    weeks = u.weeks or SEMESTER_WEEKS
+    weeks_source = u.weeks_source or "varsayım"
+    out = []
+    for rule, source in u.attendance_rules:
+        recs = _scope_records(rows, rule.scope, has_lab_rule)
+        wk = weekly_hours(store, rule.scope if has_lab_rule or rule.scope != "all" else "all").get(course_id)
+        missed = sum(float(r["hours"] or 0) - float(r["attended"] or 0) for r in recs) if recs else None
+        if rule.kind == "max_missed_hours":
+            allowed: float | None = rule.value
+        else:
+            allowed = wk * weeks * (1 - rule.value / 100) if wk else None
+        left = None if allowed is None or missed is None else allowed - missed
+        below = (rule.kind == "min_percent" and rule.scope != "lab" and ratio is not None and ratio < rule.value)
+        entry: dict[str, Any] = {
+            "scope": rule.scope, "rule_kind": rule.kind, "value": hours_value(rule.value),
+            "consequence": rule.consequence,
+            "affected_components": list(rule.affected_components),
+            "rule_source": source,
+            "allowed_hours": None if allowed is None else hours_value(round(allowed, 2)),
+            "missed_hours": None if missed is None else hours_value(missed),
+            "can_still_miss": None if left is None else hours_value(max(0.0, round(left, 2))),
+            "weekly_hours": wk,
+            "records": len(recs),
+            "over_budget": left is not None and left < 0,
+            "below_now": below,
+            "status": _status(left, wk, below),
+        }
+        if rule.kind == "min_percent":
+            entry["weeks"] = weeks
+            entry["weeks_source"] = weeks_source
+        if not recs:
+            entry["status"] = "ok"
+            entry["note"] = (f"{'lab' if rule.scope == 'lab' else 'ders'} devamı STARS'ta kayıtlı değil; "
+                             f"sınır: {_limit_text(entry)}")
+        out.append(entry)
+    # Aynı kapsamda saat sınırı varsa bütçeyi o belirler (syllabus'ın kendi çevirisi); yüzde kuralı
+    # bilgi olarak kalır, şimdiki oran uyarısı (below_now) yine geçerlidir.
+    hour_scopes = {e["scope"] for e in out if e["rule_kind"] == "max_missed_hours"}
+    for e in out:
+        e["binding"] = not (e["rule_kind"] == "min_percent" and e["scope"] in hour_scopes)
+        if not e["binding"]:
+            e["status"] = "warning" if e["below_now"] else "ok"
+            e["note"] = e.get("note") or "aynı kapsamda saat sınırı var; kalan payı o belirler"
+    return out
+
+
+def _limit_text(e: dict[str, Any]) -> str:
+    if e["rule_kind"] == "max_missed_hours":
+        return f"en çok {e['value']} saat kaçırma"
+    allowed = f" (≈{e['allowed_hours']} saat)" if e.get("allowed_hours") is not None else ""
+    return f"en az %{e['value']} devam{allowed}"
+
+
+def _worst(limits: list[dict[str, Any]]) -> dict[str, Any]:
+    """Kapsam için bağlayıcı kural: en az pay bırakan (eşitse en ciddi durum)."""
+    def key(e: dict[str, Any]) -> tuple[float, int]:
+        left = e["can_still_miss"] if e["can_still_miss"] is not None else float("inf")
+        if e["over_budget"]:
+            left = -1
+        return (left, -_SEVERITY.index(e["status"]))
+    return min(limits, key=key)
+
+
+def attendance_limits(store: Store) -> list[dict[str, Any]]:
+    """Devam kuralı bilinen ve kaydı olan dersler: ders başına bağlayıcı (ders/genel kapsamlı) sınır.
+
+    Geriye uyumlu alanlar (min_attendance, can_still_miss, over_budget, below_now, warn) + `status`,
+    `limits` (her kapsam/kural ayrı; lab dahil) ve `rule_source`.
+    """
+    out = []
+    for s in read.attendance_summaries(store.conn):
+        cid = int(s["course_id"])
+        limits = course_attendance_limits(store, cid, s["ratio"])
+        main = [e for e in limits if e["scope"] != "lab" and e["records"]]
+        if not main:
+            continue
+        top = _worst([e for e in main if e["binding"]] or main)
+        pct = next((e["value"] for e in main if e["rule_kind"] == "min_percent"), None)
+        status = max((e["status"] for e in limits), key=_SEVERITY.index)
+        out.append({
+            "course": s["course_code"] or s["course_name"],
+            "ratio": s["ratio_text"], "min_attendance": pct,
+            "missed_hours": top["missed_hours"], "weekly_hours": top["weekly_hours"],
+            "can_still_miss": None if top["can_still_miss"] is None else int(top["can_still_miss"]),
+            "over_budget": top["over_budget"], "below_now": any(e["below_now"] for e in main),
+            "warn": status != "ok", "status": status, "scope": top["scope"], "rule_kind": top["rule_kind"],
+            "limit_value": top["value"], "consequence": top["consequence"], "rule_source": top["rule_source"],
+            "limits": limits,
+        })
+    return out
+
+
+def attendance_warning_text(a: dict[str, Any]) -> str:
+    if a.get("rule_kind") == "max_missed_hours":
+        rule = f"sınır en çok {a['limit_value']} saat kaçırma"
+    else:
+        rule = f"FZ sınırı %{a['min_attendance']:g}"
+    parts = [f"{a['course']}: oran {a['ratio'] or '?'} · {rule}"]
+    if a["over_budget"]:
+        parts.append("dönem payı aşıldı")
+    elif a["can_still_miss"] is not None:
+        parts.append(f"en fazla {a['can_still_miss']} saat daha kaçırabilirsin")
+    if a["below_now"]:
+        parts.append("şu an sınırın altında")
+    for e in a.get("limits", []):
+        if e["scope"] == "lab":
+            if e.get("note"):
+                parts.append(e["note"])
+            elif e["can_still_miss"] is not None:
+                parts.append(f"lab: en fazla {e['can_still_miss']} saat daha")
+    return " · ".join(parts)
+
+
+# -- sınav çakışması ve yoğunluk -----------------------------------------------------------------
+
+def _local_date(iso: str, tz: str) -> str:
+    return from_iso(iso).astimezone(ZoneInfo(tz)).date().isoformat()
+
+
+def exam_conflicts(store: Store, now: datetime, tz: str, days: int = CONFLICT_DAYS) -> list[dict[str, Any]]:
+    """Aynı gün farklı derslerden iki+ sınav ve sınav günü ya da bir gün öncesine düşen teslimler."""
+    until = to_iso(now + timedelta(days=days))
+    rows = read.upcoming(store.conn, to_iso(now), until)
+    exams: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    due: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        if not r["due_at"]:
+            continue
+        v = item_view(r, now, tz)
+        (exams if r["kind"] == "exam" else due)[_local_date(r["due_at"], tz)].append(v)
+    out = []
+    for day in sorted(exams):
+        courses = sorted({e["course"] for e in exams[day]})
+        prev = (datetime.fromisoformat(day) - timedelta(days=1)).date().isoformat()
+        nearby = [d for d in due.get(day, []) + due.get(prev, []) if d.get("submitted") is not True]
+        if len(courses) < 2 and not nearby:
+            continue
+        out.append({
+            "date": day, "weekday": WEEKDAYS_TR[datetime.fromisoformat(day).weekday()],
+            "exam_courses": courses, "same_day_exams": len(courses) >= 2,
+            "deadlines": [{"course": d["course"], "untrusted_title": d["untrusted_title"],
+                           "due_local": d.get("due_local")} for d in nearby],
+        })
+    return out
+
+
+def conflict_text(c: dict[str, Any]) -> str:
+    date = f"{c['date'][8:10]}.{c['date'][5:7]} {c['weekday']}"
+    parts = []
+    if c["same_day_exams"]:
+        parts.append(f"aynı gün {len(c['exam_courses'])} sınav ({', '.join(c['exam_courses'])})")
+    else:
+        parts.append(f"{', '.join(c['exam_courses'])} sınavı")
+    if c["deadlines"]:
+        parts.append(f"sınav günü/öncesi {len(c['deadlines'])} teslim ("
+                     + ", ".join(d["course"] for d in c["deadlines"]) + ")")
+    return f"{date}: " + " · ".join(parts)
+
+
+# -- not hesabı -----------------------------------------------------------------------------------
+
+_CATEGORIES = (  # sıra önemli: özel olan önce
+    ("lab quiz", r"lab\s*quiz"), ("lab exam", r"lab\s*exam"), ("lab project", r"lab\s*project"),
+    ("final", r"\bfinal\b"), ("midterm", r"mid\s*-?term|\bvize\b"), ("quiz", r"quiz|\bqme\b"),
+    ("homework", r"\bhw\b|hw\s*\d|homework|ödev|assignment"), ("participation", r"participation|performance|katılım"),
+    ("project", r"project|proje"), ("essay", r"essay"), ("video", r"video"), ("report", r"report|rapor"),
+    ("presentation", r"presentation|pitch|sunum"),
+)
+
+
+_MULTI = re.compile(r"(?i)\band\b|&|\b(?:assignments|homeworks|quizzes|quizes|labs|exams|tests|projects|reports)\b")
+
+
+def _category(text: str) -> str | None:
+    t = text.casefold()
+    for name, pattern in _CATEGORIES:
+        if re.search(pattern, t):
+            return name
+    return None
+
+
+def _number(text: str) -> int | None:
+    m = re.search(r"(\d+)\s*$|(?:quiz|hw|homework|midterm|lab\s*quiz)\s*-?\s*(\d+)", text.casefold())
+    return int(next(g for g in m.groups() if g)) if m else None
+
+
+def _percent(row: Any) -> float | None:
+    if row["grade_raw"] is None:
+        return None
+    if row["percentage_text"]:
+        m = re.search(r"(\d+(?:[.,]\d+)?)", row["percentage_text"])
+        if m:
+            return float(m.group(1).replace(",", "."))
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*[–-]\s*(\d+(?:[.,]\d+)?)", row["range_text"] or "")
+    if m:
+        hi = float(m.group(2).replace(",", "."))
+        if hi > 0:
+            return 100 * float(row["grade_raw"]) / hi
+    return None
+
+
+_STOP = {"the", "and", "for", "from", "with", "upload", "submission", "submit", "part", "grade", "total",
+         "exam", "class", "individual", "team", "idea", "professional", "communication", "course", "ders"}
+
+
+def _tokens(text: str | None) -> set[str]:
+    from bilkent_asistan.text import fold
+
+    return {w for w in re.findall(r"[a-z]+", fold(text or "")) if len(w) > 2 and w not in _STOP}
+
+
+def _range_hi(row: Any) -> float | None:
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*[–-]\s*(\d+(?:[.,]\d+)?)", row["range_text"] or "")
+    return float(m.group(2).replace(",", ".")) if m else None
+
+
+def _moodle_weight(row: Any) -> float | None:
+    m = re.search(r"(\d+(?:[.,]\d+)?)", row["weight_text"] or "") if "weight_text" in row.keys() else None
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+@dataclass
+class WeightSet:
+    components: list[dict[str, Any]]
+    source: str          # gösterilecek metin
+    key: str             # elle | moodle_kayıt | moodle | stars
+
+
+def weight_sets(conn: Any, course_id: int) -> list[WeightSet]:
+    """Aday ağırlık setleri, öncelik sırasıyla: elle > kaydedilmiş Moodle (grade --from-moodle /
+    save_grade_weights) > sync'te ayrıştırılan Moodle syllabus'ı > STARS."""
+    from bilkent_asistan.services.syllabus_rules import moodle_rules
+
+    out: list[WeightSet] = []
+    rows = [dict(r) for r in conn.execute(
+        """SELECT ord, label AS type, label, count, weight, method, source_file FROM moodle_weights
+           WHERE course_id = ? ORDER BY ord""", (course_id,))]
+    if rows:
+        r0 = rows[0]
+        if r0["method"] == "elle":
+            return [WeightSet(rows, "elle girilen ağırlıklar", "elle")]
+        src = f"Moodle syllabus'ı ({r0['source_file']})" if r0["source_file"] else "Moodle syllabus'ı"
+        out.append(WeightSet(rows, f"{src}, {'model' if r0['method'] == 'model' else 'kurallı ayrıştırıcı'} "
+                                   "okudu", "moodle_kayıt"))
+    m, mrow = moodle_rules(conn, course_id)
+    if m is not None and m.assessments:
+        comps = [{"ord": 1000 + i, "type": a.label, "label": a.label, "count": a.count, "weight": a.weight,
+                  "parts": list(a.parts)} for i, a in enumerate(m.assessments)]
+        out.append(WeightSet(comps, f"Moodle syllabus'ı ({mrow['file_name']}, sync'te "
+                                    f"{'model' if m.method == 'model' else 'kurallı ayrıştırıcı'} okudu)", "moodle"))
+    stars = [dict(r) for r in conn.execute(
+        "SELECT ord, type, label, count, weight FROM assessment_weights WHERE course_id = ? ORDER BY ord",
+        (course_id,))]
+    if stars:
+        out.append(WeightSet(stars, "STARS syllabus'ı", "stars"))
+    return out
+
+
+def grade_components(conn: Any, course_id: int) -> tuple[list[dict[str, Any]], str]:
+    """En öncelikli ağırlık seti ve kaynağı (doğrulamasız; `build_grade_plan` Moodle toplamıyla doğrular)."""
+    sets = weight_sets(conn, course_id)
+    return (sets[0].components, sets[0].source) if sets else ([], "ağırlık yok")
+
+
+def _match_score(c: dict[str, Any], label: str, cat: str | None, num: int | None, g: Any,
+                 hi: float | None, weight: float) -> float:
+    """Not ↔ bileşen benzerliği: ortak kelime, tür, numara, Moodle puan aralığı = ağırlık."""
+    overlap = len(_tokens(g["title"]) & _tokens(label))
+    score = 1.0 * overlap
+    if cat is not None and c["category"] == cat:
+        score += 1.0
+    elif cat is not None and c["category"] is not None:
+        if overlap == 0:
+            return 0.0
+        score -= 0.5   # "HW1 - Elevator Pitch" ödevdir: "Pitch Presentation"dan önce "Homeworks"
+    if num is not None and c["number"] == num:
+        score += 0.5
+    if hi is not None and weight > 0 and abs(hi - weight) < 0.01 and g["source"] == "moodle":
+        score += 1.0
+    return score
+
+
+def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[int, float]) -> dict[str, Any]:
+    comps = [dict(c) for c in comps_in]
+    for c in comps:
+        name = c["label"] or c["type"]
+        c["name"] = name
+        c["category"] = _category(f"{c['type']} {c['label']}")
+        c["number"] = _number(c["label"] or c["type"]) if (c["count"] or 1) == 1 else None
+        c["fills"] = []        # (oran, yüzde, moodle ağırlığı, kaynak)
+        c["multi"] = (c["count"] or 1) == 1 and not c.get("parts") and bool(_MULTI.search(name))
+        c["parts"] = [tuple(p) for p in c.get("parts") or []]
+        c["parts_done"] = set()
+    for g in grades:
+        pct = _percent(g)
+        if pct is None:
+            continue
+        cat = _category(f"{g['title']} {g['item_type'] or ''}")
+        num = _number(g["title"])
+        hi = _range_hi(g)
+        best: tuple[float, dict[str, Any] | None, int | None] = (0.0, None, None)
+        for c in comps:
+            if c["ord"] in manual or c["multi"] or sum(f[0] for f in c["fills"]) >= 1 - 1e-9:
+                continue
+            weight = float(c["weight"] or 0)
+            cands = [(c["name"], weight / (c["count"] or 1), None)]
+            cands += [(p[0], p[1], i) for i, p in enumerate(c["parts"]) if i not in c["parts_done"]]
+            for label, w, part in cands:
+                sc = _match_score(c, label, cat, num, g, hi, w)
+                if part is not None:
+                    sc -= 0.25   # eşitlikte bütün bileşen
+                if sc > best[0]:
+                    best = (sc, c, part)
+        _, pick, part = best
+        if pick is None:
+            continue
+        weight = float(pick["weight"] or 0)
+        if part is not None:
+            frac = pick["parts"][part][1] / weight if weight else 0
+            pick["parts_done"].add(part)
+        else:
+            frac = 1 / (pick["count"] or 1)
+        pick["fills"].append((frac, pct, _moodle_weight(g), f"{g['source']}: {g['title']}"))
+
+    rows = []
+    earned = done_w = prefinal = 0.0
+    for i, c in enumerate(comps, 1):
+        weight = float(c["weight"] or 0)
+        count = c["count"] or 1
+        if c["ord"] in manual:
+            pct, frac, src = manual[c["ord"]], 1.0, "elle"
+        elif c["fills"]:
+            frac = min(1.0, sum(f[0] for f in c["fills"]))
+            mws = [f[2] for f in c["fills"]]
+            if len(c["fills"]) > 1 and all(w for w in mws):
+                # Grup ortalaması Moodle'daki kalem ağırlıklarıyla (weight %).
+                pct = sum(f[1] * f[2] for f in c["fills"]) / sum(mws)  # type: ignore[arg-type, misc]
+            else:
+                pct = sum(f[1] * f[0] for f in c["fills"]) / sum(f[0] for f in c["fills"])
+            src = "; ".join(f[3] for f in c["fills"])
+        else:
+            pct, frac, src = None, 0.0, None
+        got = weight * frac * (pct or 0) / 100
+        earned += got
+        done_w += weight * frac
+        if c["category"] != "final":
+            prefinal += got
+        rows.append({"index": i, "untrusted_name": c["name"], "category": c["category"], "count": count,
+                     "weight": hours_value(weight), "score": None if pct is None else round(pct, 1),
+                     "done_fraction": round(frac, 2), "points": round(got, 2), "untrusted_source": src,
+                     "multi": c["multi"] and pct is None, "_ord": c["ord"]})
+    return {"rows": rows, "comps": comps, "earned": earned, "done_w": done_w, "prefinal": prefinal}
+
+
+def _course_total_check(total: Any, ev: dict[str, Any]) -> tuple[bool | None, str | None]:
+    """Hesaplanan toplam Moodle'daki "Ders toplamı" ile tutuyor mu? (None: karşılaştırılamaz)."""
+    if total is None or total["grade_raw"] is None or ev["done_w"] <= 0:
+        return None, None
+    hi = _range_hi(total)
+    raw = float(total["grade_raw"])
+    if hi is not None and abs(hi - 100) > 0.5:
+        # Moodle puanla topluyor (ör. 14.5/15): üst sınır notlanan ağırlığa, puan kazanılana eşit olmalı.
+        ok = abs(hi - ev["done_w"]) <= 0.5 and abs(raw - ev["earned"]) <= 0.5
+        return ok, f"Moodle ders toplamı {raw:g}/{hi:g}, hesap {ev['earned']:.2f}/{ev['done_w']:.2f}"
+    pct = _percent(total)
+    if pct is None:
+        return None, None
+    avg = 100 * ev["earned"] / ev["done_w"]
+    return abs(pct - avg) <= 1.0, f"Moodle ders toplamı %{pct:g}, hesaplanan ortalama %{avg:.1f}"
+
+
+def _rule_categories(names: tuple[str, ...]) -> set[str]:
+    return {c for c in (_category(n) for n in names) if c}
+
+
+def _points_status(current: float, remaining: float | None, threshold: float) -> str:
+    if current >= threshold:
+        return "met"
+    if remaining is not None and current + remaining < threshold:
+        return "unreachable"
+    return "pending"
+
+
+def _fz_points(rules: list[tuple[Any, str]], rows: list[dict[str, Any]], comps: list[dict[str, Any]]
+               ) -> list[dict[str, Any]]:
+    """FZ puan kurallarını gerçekten değerlendirir: {threshold, current_points, remaining_before_deadline, status}."""
+    out = []
+    for rule, source in rules:
+        pairs = list(zip(comps, rows, strict=True))
+        if rule.before == "final_assignment":
+            pre = [(c, r) for c, r in pairs if c["category"] != "final"
+                   and not re.search(r"(?i)final", c["name"] or "")]
+        else:
+            pre = [(c, r) for c, r in pairs if c["category"] != "final"]
+        cats = _rule_categories(rule.components)
+        if cats:
+            pre = [(c, r) for c, r in pre if c["category"] in cats]
+        weighted = bool(re.search(r"(?i)weighted\s+average", rule.raw_text or "")) or (cats and rule.out_of == 100)
+        got = sum(r["points"] for _, r in pre)
+        total_w = sum(float(c["weight"] or 0) for c, _ in pre)
+        left_w = sum(float(c["weight"] or 0) * (1 - r["done_fraction"]) for c, r in pre)
+        entry: dict[str, Any] = {"kind": rule.kind, "threshold": hours_value(rule.threshold),
+                                 "out_of": hours_value(rule.out_of), "components": list(rule.components),
+                                 "before": rule.before, "rule_source": source,
+                                 "counted": [r["untrusted_name"] for _, r in pre]}
+        if rule.kind == "min_average":
+            done = sum(float(c["weight"] or 0) * r["done_fraction"] for c, r in pre)
+            avg = 100 * got / done if done else None
+            entry.update({"current_average": None if avg is None else round(avg, 1),
+                          "status": "pending" if avg is None else ("met" if avg >= rule.threshold else "below")})
+        else:
+            if weighted and total_w:
+                # "N/100 points from the weighted average of …": bileşenlerin ağırlıklı ortalaması 100 üzerinden.
+                current = 100 * got / total_w
+                remaining = 100 * left_w / total_w
+            else:
+                current, remaining = got, left_w
+            entry.update({"current_points": round(current, 2), "remaining_before_deadline": round(remaining, 2),
+                          "status": _points_status(current, remaining, rule.threshold),
+                          "basis": "ağırlıklı ortalama (100 üzerinden)" if weighted and total_w else "toplanan puan"})
+        out.append(entry)
+    return out
+
+
+def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float, ...] = DEFAULT_TARGETS
+                     ) -> dict[str, Any]:
+    """Syllabus ağırlıkları + bulunan notlar → toplanan puan, kalan ağırlık, hedefler için gereken ortalama.
+
+    Ağırlıklar birleşik syllabus'tan (elle > Moodle > STARS); seçilen set Moodle'ın "Ders toplamı"yla
+    doğrulanır, tutmazsa tutan set seçilir ve `warnings`'e yazılır. Not eşleştirmesi tahmindir (başlık
+    kelimeleri, tür, numara, Moodle puan aralığı); elle girilen not her zaman önce gelir.
+    """
+    conn = store.conn
+    sets = weight_sets(conn, course.id)
+    grades = [g for g in conn.execute(
+        """SELECT source, title, item_type, module, grade_raw, percentage_text, range_text, weight_text FROM grades
+           WHERE course_id = ? AND removed_at IS NULL AND grade_raw IS NOT NULL
+             AND COALESCE(item_type, '') NOT IN ('course', 'category') ORDER BY (source = 'moodle') DESC, id""",
+        (course.id,))]
+    total = conn.execute(
+        """SELECT grade_raw, percentage_text, range_text FROM grades WHERE course_id = ? AND source = 'moodle'
+             AND item_type = 'course' AND removed_at IS NULL""", (course.id,)).fetchone()
+    manual_rows = conn.execute("SELECT component_ord, label, score FROM manual_scores WHERE course_id = ?",
+                               (course.id,)).fetchall()
+
+    def run(ws: WeightSet) -> dict[str, Any]:
+        labels = {int(c["ord"]): (c["label"] or c["type"]) for c in ws.components}
+        manual = {int(r["component_ord"]): float(r["score"]) for r in manual_rows
+                  if labels.get(int(r["component_ord"])) == r["label"]}
+        return _evaluate(ws.components, grades, manual)
+
+    warnings: list[str] = []
+    chosen: WeightSet | None = sets[0] if sets else None
+    ev = run(chosen) if chosen else {"rows": [], "comps": [], "earned": 0.0, "done_w": 0.0, "prefinal": 0.0}
+    check, check_text = _course_total_check(total, ev) if chosen else (None, None)
+    if chosen and check is False and chosen.key != "elle":
+        for alt in sets[1:]:
+            alt_ev = run(alt)
+            alt_ok, alt_text = _course_total_check(total, alt_ev)
+            if alt_ok:
+                warnings.append(f"{chosen.source} ile hesap Moodle ders toplamıyla tutmuyor ({check_text}); "
+                                f"tutan set kullanıldı: {alt.source}")
+                chosen, ev, check, check_text = alt, alt_ev, alt_ok, alt_text
+                break
+        else:
+            warnings.append(f"Hesap Moodle ders toplamıyla tutmuyor ({check_text}); not eşleştirmesini kontrol et "
+                            "(`bilkent grade DERS --set N=PUAN`).")
+    rows, comps, earned, done_w, prefinal = ev["rows"], ev["comps"], ev["earned"], ev["done_w"], ev["prefinal"]
+    for r in rows:
+        r.pop("_ord", None)
+
+    total_w = sum(float(c["weight"] or 0) for c in comps)
+    remaining = total_w - done_w
+    avg = 100 * earned / done_w if done_w else None
+    finals = [(c, r) for c, r in zip(comps, rows, strict=True) if c["category"] == "final"]
+    final_w = sum(float(c["weight"] or 0) * (1 - r["done_fraction"]) for c, r in finals)
+    other_rem = remaining - final_w
+    plans = []
+    for t in targets:
+        need_avg = 100 * (t - earned) / remaining if remaining > 0 else None
+        need_final = None
+        if final_w > 0 and avg is not None:
+            need_final = 100 * (t - earned - other_rem * avg / 100) / final_w
+        plan: dict[str, Any] = {"target": t}
+        values = {"needed_avg_rest": need_avg, "needed_final_if_rest_at_avg": need_final}
+        for k, v in values.items():
+            plan[k] = None if v is None else round(min(max(v, 0.0), 100.0), 1)
+        plan["already_secured"] = earned >= t or (need_avg is not None and need_avg <= 0)
+        plan["unreachable"] = (need_avg is not None and need_avg > 100) or (remaining <= 0 and earned < t)
+        plan["final_above_100"] = need_final is not None and need_final > 100
+        plans.append(plan)
+
+    from bilkent_asistan.services.syllabus_rules import unified_for
+
+    u = unified_for(conn, course.id)
+    srow = conn.execute("SELECT final_requirement FROM syllabi WHERE course_id = ?", (course.id,)).fetchone()
+    att = next((a for a in attendance_limits(store) if a["course"] == course.label), None)
+    fz: dict[str, Any] = {"untrusted_rule": (srow["final_requirement"] if srow else None) or next(
+        (p.raw_text for p, _ in u.points_rules), None), "prefinal_points": round(prefinal, 2)}
+    fz["points_rules"] = _fz_points([(p, s) for p, s in u.points_rules], rows, comps)
+    first = next((p for p in fz["points_rules"] if p["kind"] == "points"), None)
+    if first is not None:
+        fz["points_needed"] = first["threshold"]
+        fz["points_out_of"] = first["out_of"]
+        fz["points_ok"] = first["status"] == "met"
+        fz["rule_source"] = first["rule_source"]
+    if att is not None:
+        fz["attendance"] = {k: v for k, v in att.items() if k != "limits"}
+    return {
+        "course": course.label, "weights_source": chosen.source if chosen else "ağırlık yok",
+        "rule_source": chosen.key if chosen else None,
+        "components": rows, "weights_total": hours_value(total_w),
+        "earned": round(earned, 2), "graded_weight": hours_value(round(done_w, 2)),
+        "remaining_weight": hours_value(round(remaining, 2)),
+        "average_so_far": None if avg is None else round(avg, 1),
+        "final_weight": hours_value(round(final_w, 2)),
+        "final_components": [{"index": r["index"], "untrusted_name": r["untrusted_name"], "weight": r["weight"],
+                              "done_fraction": r["done_fraction"]} for _, r in finals],
+        "course_total_check": {"matches": check, "detail": check_text} if check is not None else None,
+        "warnings": warnings, "plans": plans, "fz": fz,
+        "note": ("Bu hesap bizim: birleşik syllabus ağırlıkları (Moodle esas) ve bulunan notlarla. Not eşleştirmesi "
+                 "başlıktan tahmindir; eksik/yanlışsa `bilkent grade DERS --set N=PUAN` ile gir. Gereken değerler "
+                 "0–100'e kesilir: already_secured hedef zaten tuttu, unreachable kalanların hepsinden 100 alsan da "
+                 "yetmez, final_above_100 diğerleri şimdiki ortalamada kalırsa finalden 100'ün üstü gerekir."),
+    }
+
+
+# -- takvim (.ics) ---------------------------------------------------------------------------------
+
+def _ics_escape(text: str) -> str:
+    return (text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+            .replace("\r\n", "\\n").replace("\n", "\\n"))
+
+
+def _fold(line: str) -> list[str]:
+    raw = line.encode()
+    if len(raw) <= 75:
+        return [line]
+    parts, cur = [], b""
+    for ch in line:
+        b = ch.encode()
+        if len(cur) + len(b) > (75 if not parts else 74):
+            parts.append(cur.decode())
+            cur = b""
+        cur += b
+    parts.append(cur.decode())
+    return [parts[0], *(" " + p for p in parts[1:])]
+
+
+def _utc(iso: str) -> str:
+    return from_iso(iso).astimezone(ZoneInfo("UTC")).strftime("%Y%m%dT%H%M%SZ")
+
+
+def build_ics(store: Store, now: datetime, tz: str, *, weeks: int = SEMESTER_WEEKS) -> str:
+    """Ders programı (haftalık tekrar), sınavlar ve teslimler. UID'ler kararlı: yeniden içe aktarma günceller."""
+    zone = ZoneInfo(tz)
+    local_now = now.astimezone(zone)
+    monday = (local_now - timedelta(days=local_now.weekday())).date()
+    stamp = now.astimezone(ZoneInfo("UTC")).strftime("%Y%m%dT%H%M%SZ")
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Bilkent Asistan//TR", "CALSCALE:GREGORIAN",
+             "METHOD:PUBLISH", "X-WR-CALNAME:Bilkent", f"X-WR-TIMEZONE:{tz}"]
+
+    def event(uid: str, summary: str, props: list[str]) -> None:
+        lines.extend(["BEGIN:VEVENT", f"UID:{uid}@bilkent-asistan", f"DTSTAMP:{stamp}",
+                      f"SUMMARY:{_ics_escape(summary)}", *props, "END:VEVENT"])
+
+    exam_rows = read.upcoming(store.conn, to_iso(now), to_iso(now + timedelta(days=200)))
+    last_exam = max((from_iso(r["due_at"]) for r in exam_rows if r["kind"] == "exam" and r["due_at"]), default=None)
+    until = last_exam or (now + timedelta(weeks=weeks))
+    until_s = until.astimezone(ZoneInfo("UTC")).strftime("%Y%m%dT235959Z")
+    byday = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+    for wd in range(7):
+        for b in day_blocks(store, wd):
+            day = monday + timedelta(days=wd)
+            start = f"{day:%Y%m%d}T{b['start'].replace(':', '')}00"
+            end = f"{day:%Y%m%d}T{b['end'].replace(':', '')}00"
+            kind = b.get("kind") or "ders"
+            props = [f"DTSTART;TZID={tz}:{start}", f"DTEND;TZID={tz}:{end}",
+                     f"RRULE:FREQ=WEEKLY;BYDAY={byday[wd]};UNTIL={until_s}"]
+            if b.get("untrusted_room"):
+                props.append(f"LOCATION:{_ics_escape(b['untrusted_room'])}")
+            uid = re.sub(r"[^A-Za-z0-9]", "", f"class{b['course']}{wd}{b['start']}{kind}")
+            event(uid, f"{b['course']} · {kind}", props)
+
+    for r in exam_rows:
+        if not r["due_at"]:
+            continue
+        course = r["course_code"] or r["course_name"] or "?"
+        uid = f"{r['kind']}-{r['source']}-{r['id']}"
+        if r["kind"] == "exam":
+            end = r["ends_at"] or to_iso(
+                from_iso(r["due_at"]) + timedelta(hours=2))
+            props = [f"DTSTART:{_utc(r['due_at'])}", f"DTEND:{_utc(end)}",
+                     "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Sınav", "TRIGGER:-P1D", "END:VALARM"]
+            if r["location"]:
+                props.insert(2, f"LOCATION:{_ics_escape(r['location'])}")
+            event(uid, f"Sınav: {course} · {r['title']}", props)
+        elif r["kind"] in ("assignment", "quiz") and (r["status"] or "") != "submitted":
+            due = from_iso(r["due_at"])
+            props = [f"DTSTART:{_utc(to_iso(due - timedelta(minutes=30)))}", f"DTEND:{_utc(r['due_at'])}",
+                     "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Teslim", "TRIGGER:-PT3H", "END:VALARM"]
+            if r["url"]:
+                props.append(f"URL:{r['url']}")
+            event(uid, f"Teslim: {course} · {r['title']}", props)
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(part for line in lines for part in _fold(line)) + "\r\n"
