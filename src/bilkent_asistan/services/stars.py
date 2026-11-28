@@ -76,10 +76,10 @@ def build_attendance(store: Store, now: datetime, tz: str, course_id: int | None
     Kaydı hiç olmayan ama programda olan dersler de listelenir (`record_count: 0`); kural yine gösterilir.
     """
     from bilkent_asistan.services.planning import (
-        _SEVERITY,
         SEMESTER_WEEKS,
         attendance_limits,
         course_attendance_limits,
+        rollup_status,
         weekly_hours,
     )
 
@@ -100,14 +100,19 @@ def build_attendance(store: Store, now: datetime, tz: str, course_id: int | None
         summ = store.conn.execute("SELECT ratio_text, ratio FROM attendance_summary WHERE course_id = ?",
                                   (cid,)).fetchone()
         limits = course_attendance_limits(store, cid, summ["ratio"] if summ else None)
+        status, unknown_scopes = rollup_status(limits)
         entry: dict[str, Any] = {
             "course": label, "ratio": summ["ratio_text"] if summ else None,
             "sessions": s["sessions"] if s else 0, "record_count": len(rows),
             "hours": hours_value(s["hours"]) if s else 0, "missed_hours": hours_value(s["missed"]) if s else 0,
             "limits": limits,
-            "status": max((e["status"] for e in limits), key=_SEVERITY.index) if limits else None,
+            "status": status, "has_unknown_scopes": unknown_scopes,
             "rule_source": sorted({e["rule_source"] for e in limits}) or None,
         }
+        if not limits:
+            entry["reason"] = ("syllabus'ta devam kuralı bulunamadı" + ("" if rows else " ve STARS'ta yoklama yok"))
+        elif status == "unknown":
+            entry["reason"] = "STARS'ta bu dersin (ya da kuralın kapsamının) yoklaması yok; kaçırılan saat bilinmiyor"
         if not rows:
             entry["note"] = "STARS'ta yoklama girilmemiş"
         else:
@@ -137,7 +142,9 @@ def build_attendance(store: Store, now: datetime, tz: str, course_id: int | None
                        f"hafta sayısıyla (bulunamazsa {SEMESTER_WEEKS} hafta varsayımı, `weeks_source`) saate çevrilir. "
                        "Ders ve lab ayrı satırdır."),
         "status_note": ("status: ok | warning (iki haftalık dersten az pay ya da STARS oranı şu an sınırın altında) | "
-                        "critical (bir haftalık dersten az pay) | exceeded (pay bitti). below_now: STARS'ın şimdiki "
+                        "critical (bir haftalık dersten az pay) | exceeded (pay bitti) | unknown (o kapsamda yoklama "
+                        "kaydı yok ya da kural yok; reason). Ders geneli bilinen satırların en kötüsüdür; bilinen ve "
+                        "bilinmeyen satırlar karışıksa has_unknown_scopes: true. below_now: STARS'ın şimdiki "
                         "oranı yüzde sınırının altında (dönem sonu değil); over_budget: kaçırılan saat dönem payını "
                         "aştı."),
     }

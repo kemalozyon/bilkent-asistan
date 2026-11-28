@@ -483,7 +483,9 @@ TOOLS = (
         description=("Devam durumu: STARS kayıtları (oran, oturum, toplam/kaçırılan saat) + birleşik syllabus'tan "
                      "sınırlar (`limits`: ders ve lab ayrı; saat sınırı doğrudan, yüzde sınırı syllabus'taki hafta "
                      "sayısıyla saate çevrilir; her satırda `rule_source` moodle|stars). Tek karar alanı `status`: "
-                     "ok|warning|critical|exceeded. Kaydı olmayan dersler `record_count: 0` ile, eski kayıtlar "
+                     "ok|warning|critical|exceeded|unknown (unknown: o kapsamda yoklama kaydı ya da kural yok; `reason`). "
+                     "Ders geneli bilinen satırların en kötüsü; karışıksa `has_unknown_scopes: true`. Kaydı olmayan "
+                     "dersler `record_count: 0` ile, eski kayıtlar "
                      "`stale_records` ile işaretli. Ders verilirse her oturumun kaydı. Sayıları aynen aktar."),
         params=_CourseArg, handler=get_attendance, level=Level.READ,
     ),

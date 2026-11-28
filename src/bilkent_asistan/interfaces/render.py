@@ -252,6 +252,9 @@ def render_brief(b: dict[str, Any]) -> list[str]:
     if b.get("attendance") or b["new_absences"]:
         out += ["", "Devam (STARS)"]
         for a in b.get("attendance", []):
+            if a.get("note"):
+                out.append(f"  {a['course']}: {a['note']}")
+                continue
             out.append(f"  {a['course']}: {a['ratio'] or '?'} · kaçırılan {_num(a['missed_hours'])} saat")
         for v in b["new_absences"]:
             out.append(f"  ! {v['course'] or '-'} · {_clean(describe_change(v))}")
@@ -322,7 +325,7 @@ def _num(x: Any) -> str:
     return "-" if x is None else str(x)
 
 
-_STATUS_MARK = {"ok": " ", "warning": "!", "critical": "!!", "exceeded": "✗"}
+_STATUS_MARK = {"ok": " ", "warning": "!", "critical": "!!", "exceeded": "✗", "unknown": "?"}
 
 
 def _limit_line(e: dict[str, Any]) -> str:

@@ -112,7 +112,7 @@ def test_course_without_records_listed_with_rule(store):
     assert c["record_count"] == 0 and c["note"] == "STARS'ta yoklama girilmemiş"
     kinds = {(e["rule_kind"], e["value"], e["consequence"]) for e in c["limits"]}
     assert {("min_percent", 75, "FZ"), ("max_missed_hours", 10, "no_final")} <= kinds
-    assert all(e["status"] == "ok" for e in c["limits"])
+    assert all(e["status"] == "unknown" for e in c["limits"])   # veri yokken "ok" değil (madde 3)
 
 
 def test_stale_records_flagged(store):
@@ -135,3 +135,49 @@ def test_render_shows_scopes_and_notes(store):
     assert "lab: en çok 7 saat kaçırma → component_zero: In-lab Participation, Lab Exam" in text
     assert "HCIV 101: STARS'ta yoklama girilmemiş" in text
     assert "haftadır yeni yoklama yok" in text
+
+
+# -- madde 3: veri yokken durum "unknown" ----------------------------------------------------------
+
+def test_no_records_is_unknown_not_ok(store):
+    c = by_course(store)["HCIV 101"]
+    assert c["status"] == "unknown" and c["has_unknown_scopes"] is False
+    assert all(e["missed_hours"] is None and e["can_still_miss"] is None for e in c["limits"])
+
+
+def test_mixed_known_and_unknown_scopes(store):
+    c = by_course(store)["CTIS 365"]
+    lab = next(e for e in c["limits"] if e["scope"] == "lab")
+    lec = next(e for e in c["limits"] if e["scope"] == "lecture" and e["rule_kind"] == "max_missed_hours")
+    assert lab["status"] == "unknown" and lec["status"] == "ok"
+    assert c["status"] == "warning"          # bilinen satırların en kötüsü (yüzde kuralı şu an altında)
+    assert c["has_unknown_scopes"] is True
+
+
+def test_course_without_rule_or_records_is_unknown(store):
+    g = _course(store, "GE 250")
+    _schedule(store, g, "Face-to-face Lecture", 1, weekday=4)
+    c = by_course(store)["GE 250"]
+    assert c["status"] == "unknown" and c["limits"] == [] and c["reason"]
+
+
+def test_shared_rollup_for_fz_and_brief(store):
+    from bilkent_asistan.services.brief import build_brief
+
+    by = {a["course"]: a for a in P.attendance_limits(store)}
+    assert by["HCIV 101"]["status"] == "unknown" and by["HCIV 101"]["warn"] is False
+    assert by["CTIS 365"]["has_unknown_scopes"] is True
+    brief = build_brief(store, NOW, TZ)
+    hciv = next(a for a in brief["attendance"] if a["course"] == "HCIV 101")
+    assert hciv["status"] == "unknown" and hciv["note"] == "devam verisi yok"
+    from bilkent_asistan.interfaces.render import render_brief
+    text = "\n".join(render_brief(brief))
+    assert "HCIV 101: devam verisi yok" in text
+
+
+def test_grade_plan_fz_attendance_unknown_text(store):
+    from bilkent_asistan.store import read
+
+    plan = P.build_grade_plan(store, read.CourseRef(store.ids["HCIV 101"], "HCIV 101", "x"))
+    assert plan["fz"]["attendance"]["status"] == "unknown"
+    assert "devam verisi yok" in P.attendance_warning_text(plan["fz"]["attendance"])

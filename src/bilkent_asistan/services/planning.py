@@ -65,6 +65,16 @@ def weekly_hours(store: Store, scope: str = "all") -> dict[int, int]:
 
 
 _SEVERITY = ("ok", "warning", "critical", "exceeded")
+STATUSES = (*_SEVERITY, "unknown")   # unknown: o kapsamda devam verisi yok (madde 3)
+
+
+def rollup_status(limits: list[dict[str, Any]]) -> tuple[str, bool]:
+    """Dersin genel devam durumu: bilinen satırların en kötüsü; hiç bilinen yoksa unknown.
+    İkinci değer `has_unknown_scopes`: bilinen ve bilinmeyen satırlar karışık mı."""
+    known = [e["status"] for e in limits if e["status"] != "unknown"]
+    if not known:
+        return "unknown", False
+    return max(known, key=_SEVERITY.index), len(known) < len(limits)
 
 
 def _status(left: float | None, wk: int | None, below: bool) -> str:
@@ -133,7 +143,7 @@ def course_attendance_limits(store: Store, course_id: int, ratio: float | None =
             entry["weeks"] = weeks
             entry["weeks_source"] = weeks_source
         if not recs:
-            entry["status"] = "ok"
+            entry["status"] = "unknown"   # kaçırılan saat bilinmiyor: "ok" demek yanlış güven verir
             entry["note"] = (f"{'lab' if rule.scope == 'lab' else 'ders'} devamı STARS'ta kayıtlı değil; "
                              f"sınır: {_limit_text(entry)}")
         out.append(entry)
@@ -142,7 +152,7 @@ def course_attendance_limits(store: Store, course_id: int, ratio: float | None =
     hour_scopes = {e["scope"] for e in out if e["rule_kind"] == "max_missed_hours"}
     for e in out:
         e["binding"] = not (e["rule_kind"] == "min_percent" and e["scope"] in hour_scopes)
-        if not e["binding"]:
+        if not e["binding"] and e["status"] != "unknown":
             e["status"] = "warning" if e["below_now"] else "ok"
             e["note"] = e.get("note") or "aynı kapsamda saat sınırı var; kalan payı o belirler"
     return out
@@ -161,40 +171,50 @@ def _worst(limits: list[dict[str, Any]]) -> dict[str, Any]:
         left = e["can_still_miss"] if e["can_still_miss"] is not None else float("inf")
         if e["over_budget"]:
             left = -1
-        return (left, -_SEVERITY.index(e["status"]))
+        return (left, -STATUSES.index(e["status"]))
     return min(limits, key=key)
 
 
 def attendance_limits(store: Store) -> list[dict[str, Any]]:
-    """Devam kuralı bilinen ve kaydı olan dersler: ders başına bağlayıcı (ders/genel kapsamlı) sınır.
+    """Devam kuralı ya da kaydı bilinen dersler: ders başına bağlayıcı (ders/genel kapsamlı) sınır.
 
-    Geriye uyumlu alanlar (min_attendance, can_still_miss, over_budget, below_now, warn) + `status`,
-    `limits` (her kapsam/kural ayrı; lab dahil) ve `rule_source`.
+    Geriye uyumlu alanlar (min_attendance, can_still_miss, over_budget, below_now, warn) + `status`
+    (ok | warning | critical | exceeded | unknown; `rollup_status`), `has_unknown_scopes`, `limits` (her
+    kapsam/kural ayrı; lab dahil) ve `rule_source`. Kaydı olmayan derste durum `unknown`'dır.
     """
     out = []
-    for s in read.attendance_summaries(store.conn):
-        cid = int(s["course_id"])
+    summaries = {int(s["course_id"]): s for s in store.conn.execute(
+        """SELECT s.course_id, s.ratio_text, s.ratio, c.code AS course_code, c.name AS course_name
+           FROM attendance_summary s JOIN courses c ON c.id = s.course_id""")}
+    for cid in sorted(summaries, key=lambda i: summaries[i]["course_code"] or ""):
+        s = summaries[cid]
         limits = course_attendance_limits(store, cid, s["ratio"])
-        main = [e for e in limits if e["scope"] != "lab" and e["records"]]
-        if not main:
+        if not limits:
             continue
-        top = _worst([e for e in main if e["binding"]] or main)
-        pct = next((e["value"] for e in main if e["rule_kind"] == "min_percent"), None)
-        status = max((e["status"] for e in limits), key=_SEVERITY.index)
+        main = [e for e in limits if e["scope"] != "lab" and e["records"]]
+        status, unknown_scopes = rollup_status(limits)
+        top = _worst([e for e in main if e["binding"]] or main) if main else None
+        pct = next((e["value"] for e in limits if e["scope"] != "lab" and e["rule_kind"] == "min_percent"), None)
         out.append({
             "course": s["course_code"] or s["course_name"],
             "ratio": s["ratio_text"], "min_attendance": pct,
-            "missed_hours": top["missed_hours"], "weekly_hours": top["weekly_hours"],
-            "can_still_miss": None if top["can_still_miss"] is None else int(top["can_still_miss"]),
-            "over_budget": top["over_budget"], "below_now": any(e["below_now"] for e in main),
-            "warn": status != "ok", "status": status, "scope": top["scope"], "rule_kind": top["rule_kind"],
-            "limit_value": top["value"], "consequence": top["consequence"], "rule_source": top["rule_source"],
+            "missed_hours": top["missed_hours"] if top else None,
+            "weekly_hours": top["weekly_hours"] if top else None,
+            "can_still_miss": int(top["can_still_miss"]) if top and top["can_still_miss"] is not None else None,
+            "over_budget": bool(top and top["over_budget"]), "below_now": any(e["below_now"] for e in main),
+            "warn": status in ("warning", "critical", "exceeded"), "status": status,
+            "has_unknown_scopes": unknown_scopes,
+            "scope": top["scope"] if top else None, "rule_kind": top["rule_kind"] if top else None,
+            "limit_value": top["value"] if top else None, "consequence": top["consequence"] if top else None,
+            "rule_source": top["rule_source"] if top else limits[0]["rule_source"],
             "limits": limits,
         })
     return out
 
 
 def attendance_warning_text(a: dict[str, Any]) -> str:
+    if a.get("status") == "unknown":
+        return f"{a['course']}: devam verisi yok (STARS'ta yoklama girilmemiş)"
     if a.get("rule_kind") == "max_missed_hours":
         rule = f"sınır en çok {a['limit_value']} saat kaçırma"
     else:

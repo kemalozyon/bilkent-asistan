@@ -55,8 +55,16 @@ def build_brief(store: Store, now: datetime, tz: str) -> dict[str, Any]:
                for r in read.overdue_unsubmitted(conn, to_iso(now - OVERDUE_LOOKBACK), now_s)]
     changes = build_changes(store, now, tz, days=CHANGE_DAYS, unseen_only=True,
                             per_course=CHANGES_PER_COURSE, exclude=(*GRADE_KINDS, "absence_added"))
+    limits = attendance_limits(store)
     attendance = [{"course": a["course_code"] or a["course_name"], "ratio": a["ratio_text"],
                    "missed_hours": hours_value(a["missed"])} for a in read.attendance_summaries(conn)]
+    known = {a["course"] for a in attendance}
+    status = {a["course"]: a["status"] for a in limits}
+    for a in attendance:
+        a["status"] = status.get(a["course"])
+    # Devam kuralı olup yoklaması hiç girilmemiş dersler: "ok" değil, "devam verisi yok" (madde 3).
+    attendance += [{"course": a["course"], "ratio": None, "missed_hours": None, "status": "unknown",
+                    "note": "devam verisi yok"} for a in limits if a["status"] == "unknown" and a["course"] not in known]
     return {
         "now_local": local_time(now_s, tz),
         "today": {"day": WEEKDAYS_TR[weekday], "blocks": day_blocks(store, weekday),
@@ -73,7 +81,7 @@ def build_brief(store: Store, now: datetime, tz: str) -> dict[str, Any]:
         "changes": changes,
         "attendance": attendance,
         # Uyarılar: FZ devam sınırına yaklaşan dersler, sınav çakışmaları (planning, bizim hesabımız).
-        "attendance_warnings": [attendance_warning_text(a) for a in attendance_limits(store) if a["warn"]],
+        "attendance_warnings": [attendance_warning_text(a) for a in limits if a["warn"]],
         "exam_conflicts": [conflict_text(c) for c in exam_conflicts(store, now, tz, days=EXAM_DAYS)],
         "important_mails": [mail_summary(r, tz) for r in read.search_mails(
             conn, since=to_iso(now - timedelta(days=MAIL_DAYS)), limit=10, important_only=True).rows],
