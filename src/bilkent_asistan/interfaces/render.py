@@ -422,7 +422,10 @@ def render_course(c: dict[str, Any]) -> list[str]:
     for it in up["items"]:
         out.append(f"  {_day(it.get('due_local'))}  {_kind(it)} · {_title(it)}"
                    f" — {it.get('remaining', '')} kaldı{_status(it)}")
-    if not up["items"]:
+    for m in up.get("mail_items") or []:
+        flag = " ⚠ Moodle'daki tarihle çelişiyor" if m.get("conflict") else ""
+        out.append(f"  {m['date_from']}  mail · {_clean(m['untrusted_text'])[:70]}{flag}")
+    if not up["items"] and not up.get("mail_items"):
         out.append("  yok")
 
     rec = c["recently_added"]

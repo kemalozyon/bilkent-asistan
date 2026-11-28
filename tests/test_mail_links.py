@@ -105,3 +105,13 @@ def test_moodle_change_after_mail_wins(store):
                        (store.item, store.ids["HCIV 102"]))
     up = call(store, "list_upcoming", days=21)
     assert not any(m["mail_id"] in (390, 466) for m in up["mail_items"])
+
+
+def test_course_overview_includes_mail_items(store):
+    """Madde 11c: get_course_overview o dersin mail görevlerini de içerir (aynı bağlama kuralları)."""
+    ov = call(store, "get_course_overview", course="HCIV 101")
+    assert [m["mail_id"] for m in ov["upcoming"]["mail_items"]] == [409]
+    ov2 = call(store, "get_course_overview", course="HCIV 102")
+    assert ov2["upcoming"]["mail_items"] == [] and ov2["upcoming"]["hidden_mail_items"] == 2
+    essay = next(i for i in ov2["upcoming"]["items"] if i["untrusted_title"] == "Reflection Drafts")
+    assert essay["mail_confirms"] == [466]

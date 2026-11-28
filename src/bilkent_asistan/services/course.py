@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from bilkent_asistan.services.common import envelope, grade_view, item_view, local_time
+from bilkent_asistan.services.mail_tasks import local_today, resolve_mail_items
 from bilkent_asistan.store import read
 from bilkent_asistan.store.repo import Store
 from bilkent_asistan.timeutil import to_iso
@@ -37,6 +38,8 @@ def build_course(store: Store, course: read.CourseRef, now: datetime, tz: str) -
     upcoming = read.upcoming(conn, now_s, to_iso(now + timedelta(days=UPCOMING_DAYS)), course.id)
     recent = read.course_updates(conn, to_iso(now - timedelta(days=RECENT_DAYS)), now_s, course.id,
                                  limit=RECENT_LIMIT)
+    res = resolve_mail_items(conn, local_today(now, tz), local_today(now + timedelta(days=UPCOMING_DAYS), tz), now,
+                             tz, course.id)
     recent_items = []
     for r in recent.rows:
         it = item_view(r, now, tz)
@@ -53,7 +56,9 @@ def build_course(store: Store, course: read.CourseRef, now: datetime, tz: str) -
         untrusted_my_groups=people.groups,
         course_total=total[0] if total else None,
         grades=items,
-        upcoming={"days": UPCOMING_DAYS, "items": [item_view(r, now, tz) for r in upcoming]},
+        upcoming={"days": UPCOMING_DAYS, "items": res.annotate([item_view(r, now, tz) for r in upcoming]),
+                  # Hocanın maillerinden çıkan görev/iptaller; list_upcoming ile aynı bağlama kuralları (madde 11c).
+                  "mail_items": res.items, "hidden_mail_items": len(res.hidden)},
         recently_added={"days": RECENT_DAYS, "truncated": recent.truncated, "items": recent_items},
         item_counts=read.active_kind_counts(conn, course.id),
     )
