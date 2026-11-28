@@ -157,3 +157,4 @@ def test_alias_stops_at_page_header():
 
     got = parse_aliases("HW4: Concept Paper COMD358 Professional Communication 26-27 Fall 18.08.26 Week 11")
     assert got == {"homework:4": "Concept Paper"}
+    assert parse_aliases("Quiz 1: (Week 6- TBA) Quiz 2: TBA") == {}

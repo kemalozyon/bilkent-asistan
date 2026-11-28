@@ -47,7 +47,8 @@ RAW_MAX = 400
 # 4: metin iki okumaya da uyuyorsa ölçü "both" (model tek birini seçmiş olsa da); FZ metni terimli cümleden.
 # 5: haftalık konulardaki kalem adları ("HW3: Team Mission, …") `aliases` olarak saklanır (madde 9).
 # 6: harf notu tablosu (`letter_scale`, `boundary_rule`; madde 10).
-RULES_VERSION = 6
+# 7: kalem adlarında yer tutucular ("(Week 6- TBA)") atlanır.
+RULES_VERSION = 7
 
 
 @dataclass(frozen=True)
@@ -677,7 +678,9 @@ def parse_aliases(text: str) -> dict[str, str]:
     for m in _ALIAS.finditer(flat):
         kind = kind_of(m.group(1)) or ("lab quiz" if m.group(1).upper() == "LQ" else None)
         name = m.group(3).strip(" -–:")
-        if kind and name and not re.match(r"(?i)^(?:due|deadline|submit)", name):
+        # "(Week 6- TBA)" gibi yer tutucular ad değildir.
+        if kind and name and not re.match(r"(?i)^(?:due|deadline|submit|\()", name) \
+                and not re.search(r"(?i)\bTB[AD]\b", name):
             out.setdefault(f"{kind}:{int(m.group(2))}", name)
     return out
 
