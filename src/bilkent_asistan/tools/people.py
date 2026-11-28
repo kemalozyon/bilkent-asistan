@@ -111,7 +111,9 @@ TOOLS = (
         description=("Lokal depoda kelime araması: ödev, quiz, duyuru, dosya ve klasör başlıkları/açıklamaları, "
                      "ders sayfasındaki metinler (bölüm özetleri, label), dosyaların içi (PDF/DOCX/XLSX/PPTX/CSV) "
                      "ve katılımcı adları. 'X konusu nerede geçiyordu', 'lab dosyası hangisi', 'oturma planında "
-                     "numaram nerede' için; dosya içi eşleşmede match_in='file' ve eşleşen satır gelir. "
+                     "numaram nerede' için; dosya içi eşleşmede match_in='file' ve eşleşen satır gelir. Kelime başı/"
+                     "önek ve kök eşleşmesi, tam kelime üstte. Aynı klasörde aynı adlı farklı uzantılı dosyalar "
+                     "(ör. .pptx ve .ppsx) tek sonuçtur: alternates (diğer id'ler), alternate_formats. "
                      "Sonuçtaki note indekslenmemiş dosya sayısını söyler."),
         params=SearchLocalArgs, handler=search_local, level=Level.READ,
     ),

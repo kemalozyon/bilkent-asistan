@@ -525,9 +525,12 @@ def search_items(conn: sqlite3.Connection, query: str, course_id: int | None = N
     kelime eşleşmeli. Başlıkta eşleşenler önce, sonra açıklamada, sonra yalnız dosya içinde;
     her grupta en yeni önce.
     """
-    tokens = fold(query).split()
+    from bilkent_asistan.store import search
+
+    tokens = search.query_tokens(query)
     if not tokens:
         return SearchResult([], 0, False)
+    ids = search.BACKEND.candidates(conn, "item", query)
     sql = (f"SELECT {_ITEM_COLUMNS}, i.body, ft.folded AS file_folded {_ITEM_FROM} "
            "LEFT JOIN file_texts ft ON ft.item_id = i.id AND ft.status = 'ok' "
            "WHERE i.removed_at IS NULL")
@@ -535,18 +538,24 @@ def search_items(conn: sqlite3.Connection, query: str, course_id: int | None = N
     if course_id is not None:
         sql += " AND i.course_id = ?"
         args.append(course_id)
+    if ids is not None:
+        if not ids:
+            return SearchResult([], 0, False)
+        sql += f" AND i.id IN ({','.join(str(i) for i in ids)})"
     hits = []
     for r in conn.execute(sql, args):
         title = fold(f"{r['title']} {r['parent_title'] or ''}")
         text = f"{title} {fold(r['body'])}"
         hay = f"{text} {r['file_folded'] or ''}"
-        if all(t in hay for t in tokens):
-            rank = 0 if all(t in title for t in tokens) else 1 if all(t in text for t in tokens) else 2
-            hits.append((rank, r["first_seen"] or "", r))
-    hits.sort(key=lambda h: h[1], reverse=True)   # en yeni önce
-    hits.sort(key=lambda h: h[0])                  # kararlı: başlık > açıklama > dosya içi
+        if not search.prefix(tokens, hay):   # FTS adayları da süzülür (porter kısa kelimeyi fazla kısaltır)
+            continue
+        # Sıra: başlıkta > açıklamada > yalnız dosya içinde; her grupta tam kelime eşleşmesi önce.
+        rank = 0 if search.prefix(tokens, title) else 1 if search.prefix(tokens, text) else 2
+        hits.append((rank, 0 if search.exact(tokens, hay) else 1, r["first_seen"] or "", r))
+    hits.sort(key=lambda h: h[2], reverse=True)    # en yeni önce
+    hits.sort(key=lambda h: (h[0], h[1]))          # kararlı: başlık > açıklama > dosya içi; tam kelime önce
     names = ("title", "body", "file")
-    return SearchResult(rows=[h[2] for h in hits[:limit]], total=len(hits), truncated=len(hits) > limit,
+    return SearchResult(rows=[h[3] for h in hits[:limit]], total=len(hits), truncated=len(hits) > limit,
                         matches=[names[h[0]] for h in hits[:limit]])
 
 
@@ -776,9 +785,10 @@ _MAIL_COLUMNS = """
 def search_mails(conn: sqlite3.Connection, query: str = "", course_id: int | None = None,
                  since: str | None = None, limit: int = MAIL_LIMIT,
                  important_only: bool = False, offset: int = 0, collapse: bool = True) -> MailSearchResult:
-    """Maillerde (konu, gönderen, alıcı, gövde) kelime araması; her kelime TAM KELİME olarak eşleşmeli
-    (büyük/küçük harf ve Türkçe karakter katlanır). En yeni önce; `offset` ile sayfalanır. `collapse`:
-    aynı otomatik bildirimin tekrarları en yenisinde toplanır (`repeats`)."""
+    """Maillerde (konu, gönderen, alıcı, gövde) kelime araması (madde 12): her kelime kelime başı/önek ve kök
+    olarak eşleşir ("cancel" → "cancelled", "iptal" → "iptali"; büyük/küçük harf ve Türkçe karakter katlanır).
+    Tam kelime eşleşmesi üstte, sonra en yeni; `offset` ile sayfalanır. `collapse`: aynı otomatik bildirimin
+    tekrarları en yenisinde toplanır (`repeats`)."""
     where, args = ["1"], []
     if course_id is not None:
         where.append("m.course_id = ?")
@@ -792,11 +802,20 @@ def search_mails(conn: sqlite3.Connection, query: str = "", course_id: int | Non
         f"""SELECT {_MAIL_COLUMNS} FROM mails m LEFT JOIN courses c ON c.id = m.course_id
             WHERE {' AND '.join(where)} ORDER BY COALESCE(m.date, m.first_seen) DESC, m.id DESC""",
         args).fetchall()
-    tokens = fold(query).split()
+    from bilkent_asistan.store import search
+
+    tokens = search.query_tokens(query)
     if tokens:
-        rows = [r for r in rows if all(word_match(t, fold(
-            f"{r['subject'] or ''} {r['from_addr'] or ''} {r['to_addr'] or ''} {r['body_text'] or ''}"))
-            for t in tokens)]
+        ids = search.BACKEND.candidates(conn, "mail", query)
+
+        def hay(r: sqlite3.Row) -> str:
+            return fold(f"{r['subject'] or ''} {r['from_addr'] or ''} {r['to_addr'] or ''} {r['body_text'] or ''}")
+
+        if ids is not None:
+            wanted = set(ids)
+            rows = [r for r in rows if int(r["id"]) in wanted]
+        rows = [r for r in rows if search.prefix(tokens, hay(r))]   # kelime başı/kök; FTS yoksa tek süzgeç
+        rows.sort(key=lambda r: 0 if search.exact(tokens, hay(r)) else 1)   # kararlı: tarih sırası korunur
     repeats: dict[int, int] = {}
     if collapse:
         kept: list[sqlite3.Row] = []

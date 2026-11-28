@@ -7,6 +7,7 @@ ve profil metinleri Moodle'dan gelir; serbest metinler `untrusted_` öneklidir.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any
 
@@ -150,6 +151,30 @@ def file_snippet(text: str | None, query: str) -> str | None:
     return out[:600]
 
 
+_EXT = re.compile(r"\.([A-Za-z0-9]{2,5})$")
+
+
+def group_alternates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Aynı klasörde aynı adı taşıyıp uzantısı farklı dosyalar (ör. .pptx ve .ppsx) tek sonuçta toplanır
+    (madde 12): ilk (en iyi sıralı) kayıt kalır, diğerlerinin id'leri `alternates`, uzantıları `alternate_formats`."""
+    out: list[dict[str, Any]] = []
+    seen: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for it in items:
+        m = _EXT.search(it.get("untrusted_title") or "")
+        if not m or it.get("kind") != "resource":
+            out.append(it)
+            continue
+        key = (it.get("course"), it.get("untrusted_folder"), fold(it["untrusted_title"][:m.start()]).strip())
+        first = seen.get(key)
+        if first is None:
+            seen[key] = it
+            out.append(it)
+            continue
+        first.setdefault("alternates", []).append(it["id"])
+        first.setdefault("alternate_formats", []).append(m.group(1).lower())
+    return out
+
+
 def build_search(store: Store, now: datetime, tz: str, query: str,
                  course: read.CourseRef | None = None) -> dict[str, Any]:
     res = read.search_items(store.conn, query, course.id if course else None)
@@ -162,8 +187,11 @@ def build_search(store: Store, now: datetime, tz: str, query: str,
         else:
             it["untrusted_snippet"] = snippet(r["body"], query)
         items.append(it)
+    raw_count = len(items)
+    items = group_alternates(items)
     idx = read.file_index_state(store.conn)
-    note = ("Arama lokal depoda yapılır (Bilkent Moodle'ında genel arama kapalı): ödev/duyuru/dosya "
+    note = ("Arama lokal depoda yapılır (Bilkent Moodle'ında genel arama kapalı; kelime başı ve kök eşleşmesi, tam "
+            "kelime üstte; aynı adlı farklı uzantılı dosyalar tek sonuçta, alternates): ödev/duyuru/dosya "
             "başlıkları ve açıklamaları, ders sayfasındaki metinler (bölüm özetleri, label), dosyaların "
             f"içi (PDF/DOCX/XLSX/PPTX/CSV, ≤15 MB; {idx.indexed} dosya indekslendi), katılımcı adları ve "
             "e-postaları. Taranmış (resim) PDF'lerin içi okunamaz.")
@@ -179,7 +207,8 @@ def build_search(store: Store, now: datetime, tz: str, query: str,
         store, now, tz,
         query=query, course=course.label if course else None,
         note=note,
-        items={"count": len(items), "total": res.total, "truncated": res.truncated, "items": items},
+        items={"count": len(items), "total": res.total, "truncated": res.truncated, "items": items,
+               **({"grouped_from": raw_count} if raw_count != len(items) else {})},
         people={"count": len(people.hits), "total": people.total, "truncated": people.truncated,
                 "people": [_hit_view(h, tz, me, None) for h in people.hits]},
     )
