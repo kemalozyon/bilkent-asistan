@@ -437,6 +437,8 @@ def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[in
 
     rows = []
     earned = done_w = prefinal = 0.0
+    m_earned = m_done = 0.0          # yalnızca Moodle kaynaklı dolgular (Moodle ders toplamıyla karşılaştırma)
+    m_pairs: list[tuple[float, float]] = []   # (syllabus ağırlığı × oran, Moodle kalem ağırlığı)
     for i, c in enumerate(comps, 1):
         weight = float(c["weight"] or 0)
         count = c["count"] or 1
@@ -454,6 +456,13 @@ def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[in
         else:
             pct, frac, src = None, 0.0, None
         got = weight * frac * (pct or 0) / 100
+        if c["ord"] not in manual:
+            for f in c["fills"]:
+                if f[3].startswith("moodle:"):
+                    m_earned += weight * f[0] * f[1] / 100
+                    m_done += weight * f[0]
+                    if f[2]:
+                        m_pairs.append((weight * f[0], float(f[2])))
         earned += got
         done_w += weight * frac
         if c["category"] != "final":
@@ -462,24 +471,59 @@ def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[in
                      "weight": hours_value(weight), "score": None if pct is None else round(pct, 1),
                      "done_fraction": round(frac, 2), "points": round(got, 2), "untrusted_source": src,
                      "multi": c["multi"] and pct is None, "_ord": c["ord"]})
-    return {"rows": rows, "comps": comps, "earned": earned, "done_w": done_w, "prefinal": prefinal}
+    return {"rows": rows, "comps": comps, "earned": earned, "done_w": done_w, "prefinal": prefinal,
+            "m_earned": m_earned, "m_done_w": m_done, "m_pairs": m_pairs}
+
+
+TOTAL_TOLERANCE_PCT = 0.5     # Moodle ders toplamı ile hesap yüzdesi arasındaki kabul edilen fark (puan)
+TOTAL_TOLERANCE_POINTS = 0.5  # puanla toplayan not defterinde (ör. 14.5/15) kabul edilen fark
+WEIGHT_SHARE_TOLERANCE = 0.01
+
+
+def _total_check(total: Any, ev: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+    """Hesap Moodle'daki "Ders toplamı" ile tutuyor mu? Yalnızca Moodle kaynaklı bileşenlerle karşılaştırılır
+    (Moodle toplamı STARS'taki notları içermez, madde 6). Karşılaştırılamıyorsa (None, neden)."""
+    if total is None:
+        return None, "Moodle'da ders toplamı yok"
+    lo_hi = re.search(r"(\d+(?:[.,]\d+)?)\s*[–-]\s*(\d+(?:[.,]\d+)?)", total["range_text"] or "")
+    hi = float(lo_hi.group(2).replace(",", ".")) if lo_hi else None
+    if hi is not None and hi <= 0:
+        return None, "Moodle ders toplamının aralığı 0–0: not defteri kurulmamış"
+    if total["grade_raw"] is None:
+        return None, "Moodle'da henüz notlanmış kalem yok (ders toplamı boş)"
+    if ev["m_done_w"] <= 0:
+        return None, "hiçbir Moodle notu bir syllabus bileşenine bağlanmadı; karşılaştırılacak bir şey yok"
+    raw = float(total["grade_raw"])
+    ours_pct = 100 * ev["m_earned"] / ev["m_done_w"]
+    out: dict[str, Any] = {"basis": "yalnızca Moodle kaynaklı bileşenler", "tolerance_pct": TOTAL_TOLERANCE_PCT,
+                           "weighting_differs": False}
+    if hi is not None and abs(hi - 100) > 0.5:
+        # Moodle puanla topluyor (ör. 14.5/15): üst sınır notlanan ağırlığa, puan kazanılana eşit olmalı.
+        moodle_pct = 100 * raw / hi
+        scale_ok = abs(hi - ev["m_done_w"]) <= TOTAL_TOLERANCE_POINTS
+        pts_ok = abs(raw - ev["m_earned"]) <= TOTAL_TOLERANCE_POINTS
+        out["matches"] = scale_ok and pts_ok
+        out["weighting_differs"] = not scale_ok and abs(moodle_pct - ours_pct) <= TOTAL_TOLERANCE_PCT
+        out["detail"] = (f"Moodle ders toplamı {raw:g}/{hi:g} (%{moodle_pct:.2f}), Moodle kaynaklı bileşenlerle hesap "
+                         f"{ev['m_earned']:.2f}/{ev['m_done_w']:.2f} (%{ours_pct:.2f})")
+        return out, None
+    pct = _percent(total)
+    if pct is None:
+        return None, "Moodle ders toplamının yüzdesi okunamadı"
+    out["matches"] = abs(pct - ours_pct) <= TOTAL_TOLERANCE_PCT
+    pairs = ev.get("m_pairs") or []
+    if len(pairs) > 1:
+        sw, mw = sum(p[0] for p in pairs), sum(p[1] for p in pairs)
+        out["weighting_differs"] = bool(sw and mw) and any(
+            abs(a / sw - b / mw) > WEIGHT_SHARE_TOLERANCE for a, b in pairs)
+    out["detail"] = f"Moodle ders toplamı %{pct:g}, Moodle kaynaklı bileşenlerle hesaplanan ortalama %{ours_pct:.2f}"
+    return out, None
 
 
 def _course_total_check(total: Any, ev: dict[str, Any]) -> tuple[bool | None, str | None]:
-    """Hesaplanan toplam Moodle'daki "Ders toplamı" ile tutuyor mu? (None: karşılaştırılamaz)."""
-    if total is None or total["grade_raw"] is None or ev["done_w"] <= 0:
-        return None, None
-    hi = _range_hi(total)
-    raw = float(total["grade_raw"])
-    if hi is not None and abs(hi - 100) > 0.5:
-        # Moodle puanla topluyor (ör. 14.5/15): üst sınır notlanan ağırlığa, puan kazanılana eşit olmalı.
-        ok = abs(hi - ev["done_w"]) <= 0.5 and abs(raw - ev["earned"]) <= 0.5
-        return ok, f"Moodle ders toplamı {raw:g}/{hi:g}, hesap {ev['earned']:.2f}/{ev['done_w']:.2f}"
-    pct = _percent(total)
-    if pct is None:
-        return None, None
-    avg = 100 * ev["earned"] / ev["done_w"]
-    return abs(pct - avg) <= 1.0, f"Moodle ders toplamı %{pct:g}, hesaplanan ortalama %{avg:.1f}"
+    """(tutuyor mu, açıklama); karşılaştırılamıyorsa (None, None)."""
+    info, _ = _total_check(total, ev)
+    return (info["matches"], info["detail"]) if info else (None, None)
 
 
 def _rule_categories(names: tuple[str, ...]) -> set[str]:
@@ -637,20 +681,23 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
 
     warnings: list[str] = []
     chosen: WeightSet | None = sets[0] if sets else None
-    ev = run(chosen) if chosen else {"rows": [], "comps": [], "earned": 0.0, "done_w": 0.0, "prefinal": 0.0}
-    check, check_text = _course_total_check(total, ev) if chosen else (None, None)
-    if chosen and check is False and chosen.key != "elle":
+    empty = {"rows": [], "comps": [], "earned": 0.0, "done_w": 0.0, "prefinal": 0.0, "m_earned": 0.0,
+             "m_done_w": 0.0, "m_pairs": []}
+    ev = run(chosen) if chosen else empty
+    info, reason = _total_check(total, ev) if chosen else (None, "ağırlık yok")
+    if chosen and info and not info["matches"] and chosen.key != "elle":
         for alt in sets[1:]:
             alt_ev = run(alt)
-            alt_ok, alt_text = _course_total_check(total, alt_ev)
-            if alt_ok:
-                warnings.append(f"{chosen.source} ile hesap Moodle ders toplamıyla tutmuyor ({check_text}); "
+            alt_info, _ = _total_check(total, alt_ev)
+            if alt_info and alt_info["matches"]:
+                warnings.append(f"{chosen.source} ile hesap Moodle ders toplamıyla tutmuyor ({info['detail']}); "
                                 f"tutan set kullanıldı: {alt.source}")
-                chosen, ev, check, check_text = alt, alt_ev, alt_ok, alt_text
+                chosen, ev, info = alt, alt_ev, alt_info
                 break
         else:
-            warnings.append(f"Hesap Moodle ders toplamıyla tutmuyor ({check_text}); not eşleştirmesini kontrol et "
-                            "(`bilkent grade DERS --set N=PUAN`).")
+            if not info["weighting_differs"]:
+                warnings.append(f"Hesap Moodle ders toplamıyla tutmuyor ({info['detail']}); not eşleştirmesini kontrol "
+                                "et (`bilkent grade DERS --set N=PUAN`).")
     rows, comps, earned, done_w, prefinal = ev["rows"], ev["comps"], ev["earned"], ev["done_w"], ev["prefinal"]
     for r in rows:
         r.pop("_ord", None)
@@ -704,7 +751,8 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
         "final_weight": hours_value(round(final_w, 2)),
         "final_components": [{"index": r["index"], "untrusted_name": r["untrusted_name"], "weight": r["weight"],
                               "done_fraction": r["done_fraction"]} for _, r in finals],
-        "course_total_check": {"matches": check, "detail": check_text} if check is not None else None,
+        "course_total_check": info,
+        **({"course_total_check_reason": reason} if info is None and reason else {}),
         "warnings": warnings, "plans": plans, "fz": fz,
         "note": ("Bu hesap bizim: birleşik syllabus ağırlıkları (Moodle esas) ve bulunan notlarla. Not eşleştirmesi "
                  "başlıktan tahmindir; eksik/yanlışsa `bilkent grade DERS --set N=PUAN` ile gir. Gereken değerler "

@@ -159,3 +159,35 @@ def test_ungraded_syllabus_items_listed(store):
     titles = [i["untrusted_title"] for i in pending]
     assert "Lab Quiz 1" in titles and "Lab Quiz 2" in titles and "Midterm Exam" in titles
     assert all(i["weight"] for i in pending)
+
+
+# -- madde 6: ders toplamı yalnızca Moodle kaynaklı bileşenlerle karşılaştırılır -----------------------------
+
+def test_stars_only_grade_does_not_break_total_check(store):
+    cid = _ref(store, "COMD 358").id
+    _grade(store, cid, "Midterm", 21.5, "0–30", source="stars", item_type="QME")   # Moodle'da yok
+    plan = P.build_grade_plan(store, _ref(store, "COMD 358"))
+    assert plan["earned"] == 36.0                     # STARS ara sınavı hesapta
+    chk = plan["course_total_check"]
+    assert chk["matches"] is True and chk["weighting_differs"] is False and plan["warnings"] == []
+    assert "%96.67" in chk["detail"]
+
+
+def test_real_mismatch_still_warns(store):
+    store.conn.execute("UPDATE grades SET grade_raw = 10, percentage_text = '66.67 %' WHERE item_type = 'course'")
+    plan = P.build_grade_plan(store, _ref(store, "COMD 358"))
+    assert plan["course_total_check"]["matches"] is False
+    assert any("tutmuyor" in w for w in plan["warnings"])
+
+
+def test_total_check_null_with_reason_when_not_comparable(store):
+    h = _course(store, "HCIV 101")
+    _moodle(store, h, "hciv101")
+    _grade(store, h, "Ders toplamı", None, "0–0", item_type="course")
+    plan = P.build_grade_plan(store, _ref(store, "HCIV 101"))
+    assert plan["course_total_check"] is None and "0–0" in plan["course_total_check_reason"]
+    c365 = _ref(store, "CTIS 365")
+    _grade(store, c365.id, "Ders toplamı", None, "0–200", item_type="course")
+    plan = P.build_grade_plan(store, c365)
+    assert plan["course_total_check"] is None and plan["course_total_check_reason"]
+    assert not any("tutmuyor" in w for w in plan["warnings"])
