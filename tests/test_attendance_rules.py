@@ -181,3 +181,15 @@ def test_grade_plan_fz_attendance_unknown_text(store):
     plan = P.build_grade_plan(store, read.CourseRef(store.ids["HCIV 101"], "HCIV 101", "x"))
     assert plan["fz"]["attendance"]["status"] == "unknown"
     assert "devam verisi yok" in P.attendance_warning_text(plan["fz"]["attendance"])
+
+
+def test_limit_matches_binding_row_exactly(store):
+    """Madde 11a: `limit` (deprecated) bağlayıcı satırdan birebir türetilir, tek ondalık."""
+    for c in by_course(store).values():
+        if "limit" not in c or c["limit"]["scope"] is None:   # kaydı olmayan ders: bağlayıcı satır yok
+            continue
+        binding = [e for e in c["limits"] if e["scope"] == c["limit"]["scope"]
+                   and e["rule_kind"] == c["limit"]["rule_kind"]]
+        assert c["limit"]["can_still_miss"] == binding[0]["can_still_miss"]
+        v = c["limit"]["can_still_miss"]
+        assert v is None or round(v, 1) == v

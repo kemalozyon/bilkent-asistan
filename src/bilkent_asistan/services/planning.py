@@ -64,6 +64,7 @@ def weekly_hours(store: Store, scope: str = "all") -> dict[int, int]:
     return dict(out)
 
 
+ATTENDANCE_DECIMALS = 1   # kalan pay (can_still_miss) tek ondalıkla; `limit` ve `limits[]` aynı değeri taşır
 _SEVERITY = ("ok", "warning", "critical", "exceeded")
 STATUSES = (*_SEVERITY, "unknown")   # unknown: o kapsamda devam verisi yok (madde 3)
 
@@ -132,7 +133,7 @@ def course_attendance_limits(store: Store, course_id: int, ratio: float | None =
             "rule_source": source,
             "allowed_hours": None if allowed is None else hours_value(round(allowed, 2)),
             "missed_hours": None if missed is None else hours_value(missed),
-            "can_still_miss": None if left is None else hours_value(max(0.0, round(left, 2))),
+            "can_still_miss": None if left is None else hours_value(max(0.0, round(left, ATTENDANCE_DECIMALS))),
             "weekly_hours": wk,
             "records": len(recs),
             "over_budget": left is not None and left < 0,
@@ -200,7 +201,8 @@ def attendance_limits(store: Store) -> list[dict[str, Any]]:
             "ratio": s["ratio_text"], "min_attendance": pct,
             "missed_hours": top["missed_hours"] if top else None,
             "weekly_hours": top["weekly_hours"] if top else None,
-            "can_still_miss": int(top["can_still_miss"]) if top and top["can_still_miss"] is not None else None,
+            # Bağlayıcı satırın değeri birebir (madde 11a; eskiden int()'e kesiliyordu: 3.6 → 3).
+            "can_still_miss": top["can_still_miss"] if top else None,
             "over_budget": bool(top and top["over_budget"]), "below_now": any(e["below_now"] for e in main),
             "warn": status in ("warning", "critical", "exceeded"), "status": status,
             "has_unknown_scopes": unknown_scopes,

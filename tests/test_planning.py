@@ -98,9 +98,10 @@ def test_parse_fz(text, att, points):
 def test_attendance_limits(store):
     by = {a["course"]: a for a in P.attendance_limits(store)}
     comd = by["COMD 358"]
-    # 3 saat × 14 hafta = 42; %30'u 12.6 saat; 6 kaçırıldı → 6 saat kaldı.
-    assert comd["can_still_miss"] == 6 and comd["below_now"] and comd["warn"]
-    assert P.attendance_warning_text(comd) == ("COMD 358: oran 64.71% · FZ sınırı %70 · en fazla 6 saat daha "
+    # 3 saat × 14 hafta = 42; %30'u 12.6 saat; 6 kaçırıldı → 6.6 saat kaldı (limits[] ile aynı, tek ondalık).
+    assert comd["can_still_miss"] == 6.6 and comd["below_now"] and comd["warn"]
+    assert comd["can_still_miss"] == comd["limits"][0]["can_still_miss"]
+    assert P.attendance_warning_text(comd) == ("COMD 358: oran 64.71% · FZ sınırı %70 · en fazla 6.6 saat daha "
                                                "kaçırabilirsin · şu an sınırın altında")
     hciv = by["HCIV 102"]
     assert hciv["can_still_miss"] == 5 and not hciv["warn"]  # 2×14×0.25 = 7 − 2

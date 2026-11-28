@@ -521,7 +521,8 @@ TOOLS = (
                      "ok|warning|critical|exceeded|unknown (unknown: o kapsamda yoklama kaydı ya da kural yok; `reason`). "
                      "Ders geneli bilinen satırların en kötüsü; karışıksa `has_unknown_scopes: true`. Kaydı olmayan "
                      "dersler `record_count: 0` ile, eski kayıtlar "
-                     "`stale_records` ile işaretli. Ders verilirse her oturumun kaydı. Sayıları aynen aktar."),
+                     "`stale_records` ile işaretli. Ders verilirse her oturumun kaydı. `limit` DEPRECATED (bir sürüm "
+                     "daha döner): bağlayıcı limits[] satırının kopyasıdır, limits[] kullan. Sayıları aynen aktar."),
         params=_CourseArg, handler=get_attendance, level=Level.READ,
     ),
     Tool(
