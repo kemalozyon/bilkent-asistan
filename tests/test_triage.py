@@ -143,7 +143,8 @@ def test_views_tool_and_brief(store):
     res = build_registry().call("search_mail", json.dumps({"important_only": True, "days": 3}), ctx)
     assert [m["id"] for m in res["mails"]] == [hi]
     assert res["mails"][0]["triage"] == {"category": "ders", "importance": "yüksek", "needs_reply": False,
-                                         "action_needed": False, "by": "kural", "untrusted_reason": "gönderen dersin hocası/asistanı"}
+                                         "action_needed": False, "by": "kural", "untrusted_reason": "gönderen dersin hocası/asistanı",
+                                         "confidence": "high"}
     detail = build_registry().call("read_mail", json.dumps({"id": hi}), ctx)
     assert detail["triage"]["importance"] == "yüksek"
     b = build_brief(store, NOW, "Europe/Istanbul")

@@ -989,10 +989,11 @@ class Store:
             return False
         self.conn.execute(
             """INSERT INTO mails(folder, uidvalidity, uid, message_id, from_addr, to_addr, cc_addr, subject,
-                   date, body_text, body_truncated, attachments, course_id, first_seen, last_seen)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   date, body_text, body_truncated, attachments, course_id, first_seen, last_seen,
+                   list_id, list_unsubscribe)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (r.folder, r.uidvalidity, r.uid, r.message_id, r.from_addr, r.to_addr, r.cc_addr, r.subject,
              r.date, r.body_text, int(r.body_truncated),
              json.dumps(r.attachments, ensure_ascii=False) if r.attachments else None,
-             course_id, now, now))
+             course_id, now, now, getattr(r, "list_id", None), getattr(r, "list_unsubscribe", None)))
         return True

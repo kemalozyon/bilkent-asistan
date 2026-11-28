@@ -111,6 +111,9 @@ class MailSettings:
     # Taslakları sunucudaki Drafts klasörüne de yaz (IMAP APPEND, \Draft). Varsayılan kapalı; gönderme yok.
     server_drafts: bool = False
     drafts_folder: str = "Drafts"
+    # Kuralın karar veremediği ya da düşük güvenle karar verdiği mailler sync'te modele gitsin mi (madde 7).
+    # Varsayılan kapalı: uzak modelde mail metni dışarı çıkar ([llm] allow_remote da gerekir).
+    model_triage: bool = False
 
 
 def parse_hhmm(value: object) -> tuple[int, int] | None:
@@ -228,6 +231,7 @@ def load_settings(home: Path | None = None) -> Settings:
             imap_port=int(mail.get("imap_port", 993)),
             server_drafts=mail.get("server_drafts") is True,
             drafts_folder=str(mail.get("drafts_folder", "Drafts")).strip() or "Drafts",
+            model_triage=mail.get("model_triage") is True,
         ),
         me=MeSettings(
             student_id=(str(me["student_id"]).strip() or None) if me.get("student_id") else None,

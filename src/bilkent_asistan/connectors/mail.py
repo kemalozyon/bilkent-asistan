@@ -102,6 +102,8 @@ class MailRecord:
     body_truncated: bool
     attachments: list[str] = field(default_factory=list)
     folder: str = FOLDER
+    list_id: str | None = None            # List-Id başlığı (toplu liste)
+    list_unsubscribe: str | None = None   # List-Unsubscribe başlığı
 
 # -- ayrıştırma (saf fonksiyonlar) --------------------------------------------------------------------
 
@@ -187,6 +189,7 @@ def parse_mail(raw: bytes, *, uid: int, uidvalidity: int, internal: datetime | N
         from_addr=_header(msg, "From"), to_addr=_header(msg, "To"), cc_addr=_header(msg, "Cc"),
         subject=_header(msg, "Subject"), date=_date(msg, internal),
         body_text=body[:BODY_MAX], body_truncated=cut or truncated, attachments=attachments,
+        list_id=_header(msg, "List-Id"), list_unsubscribe=_header(msg, "List-Unsubscribe"),
     )
 
 def guess_course_id(store: Store, rec: MailRecord) -> int | None:

@@ -36,7 +36,7 @@ from bilkent_asistan.services.drafts import pending_server_drafts, push_draft
 from bilkent_asistan.services.mail_tasks import scan_mails
 from bilkent_asistan.services.moodle_syllabus import refresh_syllabi
 from bilkent_asistan.services.syllabus_rules import RuleSet, model_rules, parse_rules
-from bilkent_asistan.services.triage import run_rules
+from bilkent_asistan.services.triage import run_rules, run_triage
 from bilkent_asistan.store import read
 from bilkent_asistan.store.db import connect
 from bilkent_asistan.store.repo import Store
@@ -189,6 +189,25 @@ def moodle_due(settings: Settings, store: Store, now: datetime) -> bool:
     return bool(minutes) and age >= timedelta(minutes=minutes) - DUE_SLACK and exam_soon(store, now)
 
 
+def model_triage_enabled(settings: Settings) -> bool:
+    """Model süzmesi sync'te çalışsın mı: model ayarlı VE `[mail] model_triage = true` (varsayılan kapalı)."""
+    return bool(settings.llm.model) and settings.mail.model_triage
+
+
+def _model_triage(settings: Settings, store: Store, secrets: SecretStore) -> None:
+    from bilkent_asistan.harness.llm import LLMError, OpenAICompatModel, make_llm_http_client
+
+    try:
+        with make_llm_http_client(settings.llm) as http:
+            out = run_triage(store, OpenAICompatModel(settings.llm, http, secrets), settings.mail.address,
+                             settings.me.names)
+        if out.model_error:
+            log.info("mail süzme: model yarıda kaldı (%s)", out.model_error)
+    except LLMError as exc:   # RemoteLLMNotAllowed dahil
+        log.info("mail süzme: model çalışmadı (%s); yalnızca kurallar", type(exc).__name__)
+        run_rules(store, settings.mail.address, settings.me.names)
+
+
 def mail_configured(settings: Settings, secrets: SecretStore) -> bool:
     return bool(settings.mail.address) and bool(secrets.get(IMAP_PASSWORD))
 
@@ -201,11 +220,15 @@ def _sync_mail(settings: Settings, store: Store, secrets: SecretStore, out: Sync
     connector = MailConnector(settings.mail.address, password, host=settings.mail.imap_host,
                               port=settings.mail.imap_port, imap_factory=imap_factory)
     out.results["mail"] = connector.sync(SyncContext(store=store, clock=clock))
-    # Süzmenin kural aşaması (yerel, modelsiz); model aşaması yalnızca `bilkent mail --triage`.
+    # Süzme: kurallar her zaman (yerel). Model aşaması yalnızca `[mail] model_triage = true` ise (madde 7);
+    # kapalıysa `bilkent mail --triage` ile elle.
     try:
-        run_rules(store, settings.mail.address)
+        if model_triage_enabled(settings):
+            _model_triage(settings, store, secrets)
+        else:
+            run_rules(store, settings.mail.address, settings.me.names)
     except Exception:
-        log.exception("mail süzme kuralları çalışmadı")
+        log.exception("mail süzme çalışmadı")
     # Hoca maillerinden görev/iptal (kural tabanlı; get_week/list_upcoming/get_schedule kullanır).
     try:
         scan_mails(store, settings.timezone, clock())

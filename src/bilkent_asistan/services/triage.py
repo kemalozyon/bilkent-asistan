@@ -1,8 +1,12 @@
 """Mail süzme (M3, mimari §4.4): iki aşama, sonuç `mails` tablosuna yazılır, tekrar sınıflandırılmaz.
 
-1. Kurallar (düz kod, her sync'ten sonra): doğrulama kodu, AIRS/DAIS ders ve bölüm mailleri,
-   dersin hocası/asistanı, Moodle bildirimleri, toplu duyuru listeleri, reklam.
-2. Kuralın karar veremediği mailler modele gider (`bilkent mail --triage`; kendiliğinden çalışmaz).
+1. Kurallar (düz kod, her sync'ten sonra): doğrulama kodu, AIRS ders mailleri, bilinen sistem göndericileri
+   (STS, BILDORM, STARS), dersin hocası/asistanı, Moodle bildirimleri, toplu listeler (List-Id /
+   List-Unsubscribe, *-announce@ …), kişiye özel iş (yalnızca doğrudan gelen mailde), DAIS, reklam.
+   Toplu liste kuralı kişiye özel iş kuralından ÖNCE gelir (madde 7): duyuru listesindeki "deadline",
+   "please complete" kişiye iş değildir. Her karar `confidence` (high | medium | low) taşır.
+2. Kuralın karar veremediği ve düşük güvenle karar verdiği mailler modele gider: `bilkent mail --triage`
+   ya da `[mail] model_triage = true` ise her sync'te (varsayılan kapalı).
    Model yalnızca sınıflandırır: JSON `{category, importance, needs_reply, reason}`. Mail metni dış
    içeriktir; geçersiz çıktı yazılmaz, mail sonraki çalıştırmaya kalır.
 """
@@ -34,6 +38,7 @@ class Triage:
     reason: str
     course_id: int | None = None
     action_needed: bool = False
+    confidence: str = "high"      # high | medium | low (low: model açıksa modele gider)
 
 
 # -- kurallar --------------------------------------------------------------------------------------
@@ -42,9 +47,16 @@ _CODE_SUBJECT = re.compile(r"(?i)\b(email code|verification code|login code|doğ
                            r"recovery code|password reset|password updated|set up a new password|şifre sıfırla|şifreniz)")
 _AIRS = re.compile(r"(?i)^\s*\[AIRS:\s*(?:ALL)?CLSMAIL(?:\s*\((\d{5})-([A-Z]{2,5})-(\d{3})-\d+\))?\]")
 _DAIS = re.compile(r"(?i)^\s*\[DAIS:\s*STDMAIL\]")
-_STS = re.compile(r"(?i)^\s*\[STS\]")
 _MOODLE_SENDER = "donot.reply@bilkent.edu.tr"
-_BULK = re.compile(r"(?i)(-announce@|^noreply\.stdannc@|^student-club@|^bildorm@|newsletter|^news@)")
+_BULK = re.compile(r"(?i)(-announce@|-announcements?@|^noreply\.stdannc@|^student-club@|^bildorm@|newsletter|"
+                   r"^news@|-list@|^lists?@)")
+# Bilinen sistem göndericileri: kişiye özel iş (borç, bekleyen başvuru) bunlardan gelir; liste olsalar da.
+_SYSTEM = (("sts", re.compile(r"(?i)^\s*\[STS\]")), ("bildorm", re.compile(r"(?i)^bildorm@")),
+           ("stars", re.compile(r"(?i)^(?:stars|srs)(?:-[\w]+)?@")))
+_GREETING = re.compile(r"(?im)^\s*(?:hi|hello|hey|dear|merhaba|selam|sayın|sevgili)\b[ ,]*([^\n,!:]{1,40})")
+_REPLY_SUBJECT = re.compile(r"(?i)^\s*(?:re|ynt|cevap|aw|sv)\s*:")
+_REQUEST = re.compile(r"(?i)\?|\b(?:could|can|would|will)\s+you\b|\bplease\b|\blet\s+me\s+know\b|\bkindly\b|"
+                      r"\blütfen\b|\bbekliyorum\b|\bgönderir\s+misin|\brica\s+ederim\b")
 _PROMO = re.compile(r"(?i)(\d+\s*%|% ?\d+|\bindirim|discount|\boff\b|fırsat|kampanya|\bsale\b|save |"
                     r"newsletter|webinar|free trial|ücretsiz dene|coupon|kupon)")
 # Okul dışı toplu gönderim: pazarlama alt alan adları (m., mail., email., et., …) ya da liste adresleri.
@@ -60,7 +72,6 @@ _ACTION = re.compile(
     r"bekleyen\s+(?:başvuru|form|onay)|pending\s+(?:application|approval|request|form|in\s+draft)|"
     r"application\s+pending|not\s+yet\s+been\s+submitted|awaiting\s+your|"
     r"action\s+required|işlem\s+yapmanız|tamamlamanız\s+gerek|please\s+(?:complete|submit|confirm|sign))")
-_PERSONAL = re.compile(r"(?i)\b(your|you\s+have|sizin|hesabınız|borcunuz|başvurunuz|formunuz|adınıza|sayın)\b")
 # Çevrimiçi kurs platformlarının tanıtımları (okul dışı).
 _EDU_PROMO = re.compile(r"(?i)@(?:[\w-]+\.)*(edx\.org|coursera\.org|udemy\.com|udacity\.com|datacamp\.com|"
                         r"futurelearn\.com|skillshare\.com|khanacademy\.org|linkedin\.com|codecademy\.com)$")
@@ -76,10 +87,13 @@ class RuleContext:
     course_codes: dict[str, int]                 # "CTIS 365" → id
     staff_names: dict[str, int]                  # katlanmış ad → course_id
     staff_emails: dict[str, int]
+    my_names: tuple[str, ...] = ()               # katlanmış ad parçaları (selamlamada aranır)
 
     @classmethod
-    def load(cls, store: Store, my_address: str = "") -> RuleContext:
+    def load(cls, store: Store, my_address: str = "", my_names: tuple[str, ...] = ()) -> RuleContext:
         conn = store.conn
+        full = conn.execute("SELECT value FROM meta WHERE key = 'moodle_fullname'").fetchone()
+        parts = {w for n in (*my_names, full["value"] if full else "") for w in _norm_name(n).split() if len(w) > 1}
         codes = {r["code"]: int(r["id"]) for r in conn.execute(
             "SELECT code, MIN(id) AS id FROM courses WHERE code IS NOT NULL GROUP BY code")}
         names: dict[str, int] = {}
@@ -98,7 +112,7 @@ class RuleContext:
                 """SELECT m.course_id, p.email FROM course_members m JOIN people p ON p.id = m.person_id
                    WHERE m.kind = 'kadro' AND p.email IS NOT NULL"""):
             emails.setdefault(r["email"].lower(), int(r["course_id"]))
-        return cls(my_address.lower(), codes, names, emails)
+        return cls(my_address.lower(), codes, names, emails, tuple(sorted(parts)))
 
     def codes_in(self, text: str) -> set[str]:
         """Metinde geçen bütün ders kodları ("CTIS310" de "CTIS 310" sayılır), bilinsin bilinmesin."""
@@ -119,15 +133,34 @@ class RuleContext:
         return self.staff_names.get(key) if key else None
 
 
+def _greets_me(row: sqlite3.Row, ctx: RuleContext) -> bool:
+    m = _GREETING.search((row["body_text"] or "")[:400])
+    return bool(m and ctx.my_names) and bool(set(_norm_name(m.group(1)).split()) & set(ctx.my_names))
+
+
 def _direct(row: sqlite3.Row, ctx: RuleContext) -> bool:
+    """Mail doğrudan bana mı: To'da yalnızca ben varım ya da To'dayım ve selamlama adımı içeriyor."""
     to = (row["to_addr"] or "").lower()
-    return bool(ctx.my_address) and ctx.my_address in to and "," not in to
+    if not ctx.my_address or ctx.my_address not in to:
+        return False
+    return "," not in to or _greets_me(row, ctx)
 
 
 def _asks_question(row: sqlite3.Row, ctx: RuleContext) -> bool:
-    to = (row["to_addr"] or "").lower()
-    direct = bool(ctx.my_address) and ctx.my_address in to and "," not in to
-    return direct and "?" in (row["body_text"] or "")[:3000]
+    """needs_reply adayı: doğrudan gelmiş, gönderen insan (no-reply değil) ve ya yanıt zincirinde (Re:) bir soru/istek
+    var ya da yalnızca bana gelmiş mailde soru işareti var."""
+    if not _direct(row, ctx) or _NOREPLY.match(parseaddr(row["from_addr"] or "")[1]):
+        return False
+    body = (row["body_text"] or "")[:3000]
+    if _REPLY_SUBJECT.match(row["subject"] or "") and _REQUEST.search(body):
+        return True
+    return "?" in body
+
+
+def _bulk(row: sqlite3.Row, addr: str) -> bool:
+    keys = row.keys()
+    headers = any(k in keys and row[k] for k in ("list_id", "list_unsubscribe"))
+    return headers or bool(_BULK.search(addr))
 
 
 def rule_triage(row: sqlite3.Row, ctx: RuleContext) -> Triage | None:
@@ -150,6 +183,7 @@ def rule_triage(row: sqlite3.Row, ctx: RuleContext) -> Triage | None:
     if course is None and not foreign_code:
         course = ctx.course_in(parseaddr(from_addr)[0])
 
+    text = f"{subject}\n{body[:3000]}"
     if _CODE_SUBJECT.search(subject):
         return Triage("sistem", "düşük", False, "doğrulama/giriş kodu ya da hesap güvenliği maili")
     m = _AIRS.match(subject)
@@ -158,34 +192,39 @@ def rule_triage(row: sqlite3.Row, ctx: RuleContext) -> Triage | None:
             course = ctx.course_codes.get(f"{m.group(2).upper()} {m.group(3)}", course)
         course = course or (None if foreign_code else ctx.staff_course(from_addr))
         return Triage("ders", "yüksek", False, "AIRS: hocanın sınıfa gönderdiği mail", course)
+    system = next((name for name, rx in _SYSTEM if rx.search(subject if name == "sts" else addr)), None)
+    if bilkent and system:
+        if _ACTION.search(text):
+            return Triage("okul", "yüksek", False, f"sistem bildirimi ({system.upper()}): kişiye özel, yapılması "
+                          "gereken iş", course, action_needed=True)
+        return Triage("okul", "normal", False, f"sistem bildirimi ({system.upper()})", course)
     staff = ctx.staff_course(from_addr) if addr != _MOODLE_SENDER else None
     if staff is not None and not foreign_code:
         return Triage("ders", "yüksek", _asks_question(row, ctx), "gönderen dersin hocası/asistanı",
                       course or staff)
     if addr == _MOODLE_SENDER:
         return Triage("ders", "normal", False, "Moodle bildirimi (aynı bilgi Moodle sync'inde de var)", course)
-    text = f"{subject}\n{body[:3000]}"
-    if bilkent and _ACTION.search(text) and (_PERSONAL.search(text) or _direct(row, ctx)):
-        return Triage("okul", "yüksek", False, "kişiye özel, yapılması gereken iş (borç/başvuru/son tarih)",
-                      course, action_needed=True)
-    if _DAIS.match(subject):
-        if course is not None:
-            return Triage("ders", "yüksek", False, "DAIS bölüm maili, dersimle ilgili", course)
-        return Triage("okul", "normal", False, "DAIS bölüm öğrenci maili")
-    if _STS.match(subject):
-        return Triage("okul", "normal", False, "STS başvuru sistemi bildirimi")
     if not bilkent and _EDU_PROMO.search(addr):
         return Triage("reklam", "düşük", False, "çevrimiçi kurs platformu tanıtımı")
-    if _BULK.search(addr):
-        return Triage("duyuru", "düşük", False, "toplu duyuru listesi")
+    if _bulk(row, addr):
+        # Toplu liste kişiye özel iş anahtar kelimelerinden önce: "deadline", "please complete" duyurudur.
+        why = "toplu duyuru listesi" + (" (List-Id/List-Unsubscribe)" if not _BULK.search(addr) else "")
+        return Triage("duyuru", "düşük", False, why, course)
+    if bilkent and _ACTION.search(text) and _direct(row, ctx):
+        return Triage("okul", "yüksek", False, "kişiye özel, yapılması gereken iş (borç/başvuru/son tarih)",
+                      course, action_needed=True, confidence="medium")
+    if _DAIS.match(subject):
+        if course is not None:
+            return Triage("ders", "yüksek", False, "DAIS bölüm maili, dersimle ilgili", course, confidence="medium")
+        return Triage("okul", "normal", False, "DAIS bölüm öğrenci maili")
     if bilkent and _NOREPLY.match(addr):
-        return Triage("okul", "düşük", False, "okulun otomatik duyurusu")
+        return Triage("okul", "düşük", False, "okulun otomatik duyurusu", confidence="medium")
     shared_by_person = " via " in parseaddr(from_addr)[0]  # "Ad via Notion": bir kişi paylaşmış
-    if not bilkent and not shared_by_person and (_PROMO.search(subject) or _BULK.search(addr)
-                                                 or _MARKETING_SENDER.search(addr)):
-        return Triage("reklam", "düşük", False, "okul dışı tanıtım/kampanya")
+    if not bilkent and not shared_by_person and (_PROMO.search(subject) or _MARKETING_SENDER.search(addr)):
+        return Triage("reklam", "düşük", False, "okul dışı tanıtım/kampanya", confidence="medium")
     if course is not None and bilkent:
-        return Triage("ders", "normal", _asks_question(row, ctx), "konuda dersimin kodu geçiyor", course)
+        return Triage("ders", "normal", _asks_question(row, ctx), "konuda dersimin kodu geçiyor", course,
+                      confidence="low")
     return None
 
 
@@ -242,23 +281,37 @@ class TriageOutcome:
     model_error: str | None = None
 
 
+_COLUMNS = "id, from_addr, to_addr, cc_addr, subject, body_text, course_id, list_id, list_unsubscribe"
+
+
 def _untriaged(store: Store, limit: int | None = None) -> list[sqlite3.Row]:
-    sql = """SELECT id, from_addr, to_addr, subject, body_text, course_id FROM mails
-             WHERE importance IS NULL ORDER BY COALESCE(date, first_seen) DESC, id DESC"""
+    sql = f"""SELECT {_COLUMNS} FROM mails
+              WHERE importance IS NULL ORDER BY COALESCE(date, first_seen) DESC, id DESC"""
+    return store.conn.execute(sql + (f" LIMIT {int(limit)}" if limit else "")).fetchall()
+
+
+def _for_model(store: Store, limit: int | None = None) -> list[sqlite3.Row]:
+    """Modele gidecekler: kuralın karar veremediği ya da düşük güvenle karar verdiği mailler, en yeni önce."""
+    sql = f"""SELECT {_COLUMNS} FROM mails
+              WHERE importance IS NULL OR (triage_confidence = 'low' AND triage_reason LIKE 'kural:%')
+              ORDER BY COALESCE(date, first_seen) DESC, id DESC"""
     return store.conn.execute(sql + (f" LIMIT {int(limit)}" if limit else "")).fetchall()
 
 
 def _save(store: Store, mail_id: int, t: Triage, method: str) -> None:
+    # Model, düşük güvenli kural kararının üstüne yazabilir; başka hiçbir karar ezilmez.
     store.conn.execute(
         """UPDATE mails SET category = ?, importance = ?, needs_reply = ?, triage_reason = ?, action_needed = ?,
-           course_id = COALESCE(course_id, ?) WHERE id = ? AND importance IS NULL""",
+           triage_confidence = ?, course_id = COALESCE(course_id, ?)
+           WHERE id = ? AND (importance IS NULL OR (? = 'model' AND triage_confidence = 'low'
+                                                     AND triage_reason LIKE 'kural:%'))""",
         (t.category, t.importance, int(t.needs_reply), f"{method}: {t.reason}", int(t.action_needed),
-         t.course_id, mail_id))
+         t.confidence if method == "kural" else None, t.course_id, mail_id, method))
 
 
-def run_rules(store: Store, my_address: str = "") -> TriageOutcome:
+def run_rules(store: Store, my_address: str = "", my_names: tuple[str, ...] = ()) -> TriageOutcome:
     """Henüz süzülmemiş maillere kuralları uygular. Ağ ve model yok; sync'ten sonra çalışır."""
-    ctx = RuleContext.load(store, my_address)
+    ctx = RuleContext.load(store, my_address, my_names)
     out = TriageOutcome()
     with store.transaction():
         for row in _untriaged(store):
@@ -272,12 +325,13 @@ def run_rules(store: Store, my_address: str = "") -> TriageOutcome:
 
 
 def run_triage(store: Store, model: ChatModel | None, my_address: str = "",
-               limit: int = MODEL_BATCH) -> TriageOutcome:
-    """Önce kurallar; sonra (model varsa) kalanlardan en yeni `limit` tanesi modele. Model hatası yazmaz."""
-    out = run_rules(store, my_address)
-    if model is None or not out.pending:
+               my_names: tuple[str, ...] = (), limit: int = MODEL_BATCH) -> TriageOutcome:
+    """Önce kurallar; sonra (model varsa) kuralın karar veremediği ya da düşük güvenle verdiği maillerden en yeni
+    `limit` tanesi modele. Model hatası yazmaz."""
+    out = run_rules(store, my_address, my_names)
+    if model is None:
         return out
-    for row in _untriaged(store, limit):
+    for row in _for_model(store, limit):
         try:
             t = model_triage(model, row)
         except TriageError:
@@ -302,4 +356,6 @@ def triage_view(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any] | None:
     return {"category": row["category"], "importance": row["importance"],
             "needs_reply": bool(row["needs_reply"]),
             "action_needed": bool(row["action_needed"]) if "action_needed" in keys else False,
-            "by": method or None, "untrusted_reason": why or None}
+            "by": method or None, "untrusted_reason": why or None,
+            "confidence": (row["triage_confidence"] if "triage_confidence" in keys else None)
+            or ("high" if method == "kural" else None)}

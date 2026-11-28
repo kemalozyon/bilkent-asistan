@@ -2000,7 +2000,9 @@ def _model_lines(settings: Settings, store: SecretStore) -> list[str]:
     lines = [f"  sağlayıcı: {llm.provider}" + ("" if provider else f" {FAIL} bilinmiyor"),
              f"  model: {llm.model or '(yok)'}",
              f"  adres: {redact(llm.base_url)}",
-             f"  uzak model izni (allow_remote): {'açık' if llm.allow_remote else 'kapalı'}"]
+             f"  uzak model izni (allow_remote): {'açık' if llm.allow_remote else 'kapalı'}",
+             "  sync'te mail süzme modeli ([mail] model_triage): "
+             + ("açık" if settings.mail.model_triage else "kapalı (yalnızca kurallar; elle: `bilkent mail --triage`)")]
     lines.append("  API key'leri (keychain):")
     for p in PROVIDERS.values():
         if not p.needs_key:
