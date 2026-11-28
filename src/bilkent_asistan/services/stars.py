@@ -165,14 +165,18 @@ def merged_blocks(rows: list[Any]) -> list[dict[str, Any]]:
         same = (prev and prev["weekday"] == r["weekday"] and prev["course"] == (r["course_code"] or "?")
                 and prev["untrusted_room"] == r["room"] and prev["kind"] == r["kind"]
                 and _gap_minutes(prev["end"], r["start"]) <= 15)
+        slot = {"start": r["start"], "end": r["end_"], "spare": bool(r["spare"])}
         if same:
             prev["end"] = r["end_"]
             prev["hours"] += 1
             prev["spare_hours"] += int(r["spare"])
+            prev["slots"].append(slot)
             continue
+        # slots: STARS'ın saat saat gösterdiği dilimler ve "(Spare Hour)" işareti aynen (madde 17).
         out.append({"weekday": r["weekday"], "day": i18n.weekday(r["weekday"]), "start": r["start"],
                     "end": r["end_"], "course": r["course_code"] or "?", "section": r["section"],
-                    "untrusted_room": r["room"], "kind": r["kind"], "hours": 1, "spare_hours": int(r["spare"])})
+                    "untrusted_room": r["room"], "kind": r["kind"], "hours": 1, "spare_hours": int(r["spare"]),
+                    "slots": [slot]})
     return out
 
 

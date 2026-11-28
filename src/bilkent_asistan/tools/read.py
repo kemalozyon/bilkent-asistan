@@ -577,7 +577,8 @@ TOOLS = (
     ),
     Tool(
         name="get_schedule",
-        description=("STARS haftalık ders programı: gün, saat aralığı, ders, derslik, tür (ders/lab). "
+        description=("STARS haftalık ders programı: gün, saat aralığı, ders, derslik, tür (ders/lab) ve bloğun saat "
+                     "saat dilimleri (slots: start, end, spare — STARS'ın '(Spare Hour)' işareti aynen). "
                      "day ile tek gün ('bugün', 'yarın', 'salı'). Önümüzdeki 7 gün içinde hocanın mailiyle iptal "
                      "edilen blok cancelled=true (cancelled_date, cancel_mail_id) taşır."),
         params=ScheduleArgs, handler=get_schedule, level=Level.READ,

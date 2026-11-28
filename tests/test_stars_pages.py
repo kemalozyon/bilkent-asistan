@@ -146,3 +146,17 @@ def test_unexpected_page_raises_instead_of_returning_empty(parser, page):
     # Oturum düşmüş ya da sayfa değişmiş: boş sonuç "her şey silindi" sanılmasın.
     with pytest.raises(StarsParseError):
         parser("<html><body>You are logged out from SRS.</body></html>")
+
+
+def test_merged_block_keeps_which_slot_is_spare():
+    """Madde 17: birleşen blokta hangi saatin STARS'ta '(Spare Hour)' olduğu `slots`ta görünür."""
+    from bilkent_asistan.services.stars import merged_blocks
+
+    def row(start, end, spare):
+        return {"weekday": 1, "course_code": "CTIS 359", "room": "C-216", "kind": "Face-to-face Lecture",
+                "start": start, "end_": end, "spare": spare, "section": "001"}
+
+    [b] = merged_blocks([row("08:30", "09:20", 1), row("09:30", "10:20", 0)])
+    assert (b["start"], b["end"], b["hours"], b["spare_hours"]) == ("08:30", "10:20", 2, 1)
+    assert b["slots"] == [{"start": "08:30", "end": "09:20", "spare": True},
+                          {"start": "09:30", "end": "10:20", "spare": False}]

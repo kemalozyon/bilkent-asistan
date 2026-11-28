@@ -387,7 +387,7 @@ def test_attendance_and_program_commands(synced_cli):
     assert "2026-09-17  Week1-1:" in detail
     prog = runner.invoke(cli.app, ["program", "salı"]).output
     assert prog.startswith("Ders programı — Salı")
-    assert "08:30–10:20  ABC 359" in prog and "(1 saati yedek)" in prog
+    assert "08:30–10:20  ABC 359" in prog and "(yedek: 08:30–09:20)" in prog   # hangi saat yedek (madde 17)
     assert runner.invoke(cli.app, ["program", "xyz"]).exit_code == 1
     week = runner.invoke(cli.app, ["program"]).output
     assert "Pazartesi" not in week and "Salı" in week and "Cuma" in week

@@ -188,8 +188,9 @@ def render_freshness(fresh: dict[str, Any]) -> list[str]:
 
 
 def _block_line(b: dict[str, Any]) -> str:
+    spares = [f"{x['start']}–{x['end']}" for x in b.get("slots") or [] if x["spare"]]
     spare = " (yedek saat)" if b["spare_hours"] == b["hours"] else (
-        f" ({b['spare_hours']} saati yedek)" if b["spare_hours"] else "")
+        f" (yedek: {', '.join(spares)})" if spares else f" ({b['spare_hours']} saati yedek)" if b["spare_hours"] else "")
     return (f"  {b['start']}–{b['end']}  {b['course']} · {_clean(b['untrusted_room'])} · "
             f"{_clean(b['kind'])}{spare}")
 
