@@ -243,6 +243,11 @@ class Store:
             (now, *ids))
         return cur.rowcount
 
+    def mark_changes_seen_until(self, until: str, now: str) -> int:
+        """`until`dan (dahil) önce yakalanan bütün görülmemiş değişiklikleri görüldü işaretler."""
+        return self.conn.execute("UPDATE changes SET seen_at = ? WHERE seen_at IS NULL AND at <= ?",
+                                 (now, until)).rowcount
+
     def mark_changes_notified(self, ids: Iterable[int], now: str) -> int:
         ids = list(ids)
         if not ids:

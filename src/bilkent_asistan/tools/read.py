@@ -17,8 +17,9 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from bilkent_asistan.harness.tools import Level, Registry, Tool, ToolContext, ToolError
 from bilkent_asistan.services import common
@@ -161,6 +162,20 @@ class ScheduleArgs(_Args):
 class ChangesArgs(_CourseArg):
     days: int = Field(DEFAULT_DAYS, ge=1, le=MAX_DAYS, description="Son kaç günün değişiklikleri.")
     unseen_only: bool = Field(False, description="Yalnızca kullanıcının henüz görmediği değişiklikler.")
+
+
+class MarkSeenArgs(_Args):
+    ids: list[int] = Field(default_factory=list, max_length=500,
+                           description="Görüldü işaretlenecek değişikliklerin id'leri (list_changes'teki 'id').")
+    until: str | None = Field(None, description=(
+        "Bu andan (dahil) önce yakalanan bütün görülmemiş değişiklikleri işaretle; ISO tarih/saat, ör. "
+        "'2026-11-28T18:00' (yerel saat) ya da list_changes'teki 'at_local'."))
+
+    @model_validator(mode="after")
+    def _one(self) -> MarkSeenArgs:
+        if not self.ids and not self.until:
+            raise ValueError("ids ya da until verilmeli")
+        return self
 
 
 class GradeArgs(_Args):
@@ -315,8 +330,28 @@ def get_week(ctx: ToolContext, args: WeekArgs) -> dict[str, Any]:
     return build_week(ctx.store, ctx.clock(), ctx.tz, args.days_each_side or args.days or DEFAULT_DAYS)
 
 
+def mark_changes_seen(ctx: ToolContext, args: MarkSeenArgs) -> dict[str, Any]:
+    """Değişiklikleri 'görüldü' işaretler (madde 13): yalnızca lokal bayrak, onay gerekmez. CLI'nın
+    `bilkent changes` sonrası attığı damgayla aynı (Store.mark_changes_seen)."""
+    now = ctx.clock()
+    marked = 0
+    with ctx.store.transaction():
+        if args.ids:
+            marked += ctx.store.mark_changes_seen(args.ids, to_iso(now))
+        if args.until:
+            try:
+                until = datetime.fromisoformat(args.until)
+            except ValueError:
+                raise ToolError("invalid_arguments", f"until ISO tarih/saat olmalı: {args.until!r}") from None
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=ZoneInfo(ctx.tz))
+            marked += ctx.store.mark_changes_seen_until(to_iso(until), to_iso(now))
+    left = ctx.store.conn.execute("SELECT COUNT(*) FROM changes WHERE seen_at IS NULL").fetchone()[0]
+    return _envelope(ctx, now, marked=marked, unseen_left=int(left))
+
+
 def list_changes(ctx: ToolContext, args: ChangesArgs) -> dict[str, Any]:
-    # Tool'lar depoya yazmaz: 'görüldü' damgası yalnızca kullanıcı terminalde görünce atılır.
+    # Okuma tool'u depoya yazmaz; görüldü damgası için mark_changes_seen (ya da terminalde `bilkent changes`).
     now = ctx.clock()
     course = _course(ctx, args.course)
     data = build_changes(ctx.store, now, ctx.tz, days=args.days, unseen_only=args.unseen_only,
@@ -446,6 +481,14 @@ TOOLS = (
                      "kaymalar kayıtlıdır, important=false); duplicate_of: Moodle'daki aynı notun STARS kopyası. "
                      "'Son bakıştan beri ne değişti' için unseen_only=true."),
         params=ChangesArgs, handler=list_changes, level=Level.READ,
+    ),
+    Tool(
+        name="mark_changes_seen",
+        description=("Değişiklikleri 'görüldü' işaretler (lokal bayrak; Moodle/STARS/maile dokunmaz, onay gerekmez): "
+                     "ids (list_changes'teki id'ler) ya da until (bu ana kadar yakalanan bütün görülmemişler). "
+                     "Kullanıcıya değişiklikleri gösterdikten sonra çağır; sonra list_changes(unseen_only=true) "
+                     "onları döndürmez. Sonuç: marked, unseen_left."),
+        params=MarkSeenArgs, handler=mark_changes_seen, level=Level.DRAFT,
     ),
     Tool(
         name="get_academic_status",
