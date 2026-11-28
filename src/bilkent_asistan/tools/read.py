@@ -459,7 +459,9 @@ TOOLS = (
         name="get_curriculum",
         description=("STARS müfredatı: bölüm programındaki her ders (yıl, dönem, kod, durum, harf, kredi), "
                      "seçmeli yuvaları ve onları karşılayan ders, tekrar alınanların eski denemeleri, "
-                     "seçmeli grupları ve 'kaç ders kaldı' sayıları. 'Mezuniyete ne kaldı' için."),
+                     "seçmeli grupları ve 'kaç ders kaldı' sayıları. 'Mezuniyete ne kaldı' için. Kredi project_gpa ile "
+                     "aynı kaynaktandır: credits_source curriculum (müfredat satırı) | course_credits (STARS ders "
+                     "kredisi; seçmeli yuvasında credits_typical) | null."),
         params=CurriculumArgs, handler=get_curriculum, level=Level.READ,
     ),
     Tool(

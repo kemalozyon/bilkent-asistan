@@ -152,3 +152,32 @@ def test_credit_summary_counts_repeats_withdrawals_and_failures(store):
     assert s["replaced_by_repeat"] == ["CTIS 166 FZ (2024-2025 Spring, 3 kr)"]
     assert s["withdrawn"] == ["TURK 102 W (2025-2026 Fall, 2 kr)"]
     assert s["in_progress_credits"] == 10 and s["in_progress_courses"] == ["TURK 102", "CTIS 365", "CTIS 359"]
+
+
+def test_curriculum_uses_same_credit_source_as_projection(store):
+    """Madde 11b: get_curriculum(status='Not taken') krediyi project_gpa ile aynı kaynaktan gösterir."""
+    import json as _json
+    from datetime import UTC, datetime
+
+    from bilkent_asistan.harness.tools import ToolContext
+    from bilkent_asistan.tools.read import build_registry
+
+    c = store.conn
+    c.execute("INSERT INTO curriculum_items(source, ord, year, term, code, name, status) "
+              "VALUES ('stars', 90, 4, 'Fall', 'CTIS 487', 'Capstone', 'Not taken')")
+    c.execute("INSERT INTO curriculum_items(source, ord, year, term, code, name, status) "
+              "VALUES ('stars', 91, 4, 'Fall', NULL, 'Technical Elective', 'Not taken')")
+    c.execute("INSERT INTO elective_sets(source, name, required, set_code) VALUES ('stars', 'Technical Elective', 1, "
+              "'CTIS_TE')")
+    for key, cr, uni in (("CTIS 487", 4, 1), ("CTIS_TE", 3, 0)):
+        c.execute("INSERT INTO course_credits(source, key, credits, uniform, origin, fetched_at) "
+                  "VALUES ('stars', ?, ?, ?, 'x', 'x')", (key, cr, uni))
+    r = build_registry().call("get_curriculum", _json.dumps({"status": "Not taken"}),
+                              ToolContext(store=store, clock=lambda: datetime(2026, 11, 28, tzinfo=UTC)))
+    by = {(i["code"] or i["untrusted_name"]): i for i in r["items"]}
+    assert by["CTIS 487"]["credits"] == 4 and by["CTIS 487"]["credits_source"] == "course_credits"
+    assert by["Technical Elective"]["credits"] == 3 and by["Technical Elective"]["credits_typical"] is True
+    from bilkent_asistan.services.gpa import remaining_items
+
+    proj = {x["course"]: x["credits"] for x in remaining_items(store.conn)}
+    assert proj["CTIS 487"] == 4 and proj["Technical Elective"] == 3

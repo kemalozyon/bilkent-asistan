@@ -163,19 +163,16 @@ def _remaining_credit_view(conn: sqlite3.Connection) -> dict[str, Any]:
 
 def remaining_items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Müfredatta 'Not taken' kalemler: ders kodu ya da seçmeli yuvası adı, bilinen kredi (yoksa None)."""
+    from bilkent_asistan.store.read import curriculum_items
+
     out = []
-    rows = conn.execute(
-        """SELECT i.code, i.name, COALESCE(i.credits, c.credits) AS credits,
-                  COALESCE(c.uniform, 1) AS uniform
-           FROM curriculum_items i
-           LEFT JOIN elective_sets s ON s.source = i.source AND s.name = i.name AND i.code IS NULL
-           LEFT JOIN course_credits c ON c.source = i.source AND c.key = COALESCE(i.code, s.set_code)
-           WHERE i.status = 'Not taken' ORDER BY i.ord""")
-    for r in rows:
+    for r in curriculum_items(conn):
+        if r["status"] != "Not taken":
+            continue
         label = r["code"] or r["name"]
         no_gpa = (r["code"] or "").startswith("GE ") or any(w in (r["name"] or "").lower() for w in _NO_GPA)
-        out.append({"course": label, "name": r["name"], "credits": r["credits"], "no_gpa": no_gpa,
-                    "typical": not r["uniform"]})
+        out.append({"course": label, "name": r["name"], "credits": r["credits_known"], "no_gpa": no_gpa,
+                    "typical": not r["credits_uniform"], "credits_source": r["credits_source"]})
     return out
 
 

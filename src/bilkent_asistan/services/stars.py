@@ -328,8 +328,10 @@ def build_curriculum(store: Store, now: datetime, tz: str, *, status: str | None
             continue
         entry: dict[str, Any] = {"year": r["year"], "term": r["term"], "code": r["code"],
                                  "untrusted_name": r["name"], "elective": r["code"] is None, "status": r["status"],
-                                 "grade": r["grade"], "credits": hours_value(r["credits"]),
-                                 "semester": r["semester"]}
+                                 "grade": r["grade"], "credits": hours_value(r["credits_known"]),
+                                 "credits_source": r["credits_source"], "semester": r["semester"]}
+        if r["credits_source"] == "course_credits" and not r["credits_uniform"]:
+            entry["credits_typical"] = True   # seçmeli yuvasının tipik kredisi; seçilecek derse göre değişebilir
         if r["taken_instead"]:
             entry["untrusted_taken_instead"] = r["taken_instead"]
         attempts = _loads(r["attempts"])

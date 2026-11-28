@@ -704,7 +704,18 @@ def page_fetched_at(conn: sqlite3.Connection, page: str, source: str = "stars") 
 
 
 def curriculum_items(conn: sqlite3.Connection, source: str = "stars") -> list[sqlite3.Row]:
-    return list(conn.execute("SELECT * FROM curriculum_items WHERE source = ? ORDER BY ord", (source,)))
+    """Müfredat kalemleri + tek kredi kaynağı (madde 11b): `credits_known` müfredat satırındaki kredi, yoksa ders
+    kredisi tablosu (ders kodu ya da seçmeli yuvasının set kodu); `credits_source` curriculum | course_credits | NULL.
+    `get_curriculum` ve `project_gpa` aynı sorguyu kullanır."""
+    return list(conn.execute(
+        """SELECT i.*, COALESCE(i.credits, c.credits) AS credits_known,
+                  CASE WHEN i.credits IS NOT NULL THEN 'curriculum'
+                       WHEN c.credits IS NOT NULL THEN 'course_credits' END AS credits_source,
+                  COALESCE(c.uniform, 1) AS credits_uniform
+           FROM curriculum_items i
+           LEFT JOIN elective_sets s ON s.source = i.source AND s.name = i.name AND i.code IS NULL
+           LEFT JOIN course_credits c ON c.source = i.source AND c.key = COALESCE(i.code, s.set_code)
+           WHERE i.source = ? ORDER BY i.ord""", (source,)))
 
 
 def elective_sets(conn: sqlite3.Connection, source: str = "stars") -> list[sqlite3.Row]:
