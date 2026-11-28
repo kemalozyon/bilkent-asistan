@@ -43,7 +43,8 @@ CONDITION_OPS = ("and", "or", "unknown")
 RAW_MAX = 400
 # Ayrıştırıcı çıktısının şeması değişince artar: depodaki Moodle syllabus'ları bir sonraki sync'te yeniden
 # ayrıştırılır (moodle_syllabus.rules_version). 2: FZ koşul ağacı, puan kuralı ölçüsü (madde 4).
-RULES_VERSION = 2
+# 3: modelin boş/belirsiz koşulu kurallı ayrıştırıcının ağacıyla tamamlanır.
+RULES_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -682,10 +683,15 @@ def model_rules(model: Any, text: str, max_chars: int = 14000) -> RuleSet:
     rs.points_rules = [PointsRule(p.kind, p.threshold, p.out_of, p.components, p.before, _raw(p.raw_text),
                                   p.measure) for p in rs.points_rules]
     rs = rs.validate()
-    if rs.fz_condition is None:
-        rs = with_fz_condition(rs, body)   # model koşul vermediyse kurallı ayrıştırıcı metinden çıkarır
-    else:
-        rs.fz_condition_text = rs.fz_condition_text or _fz_text(body)
+    tree = rs.fz_condition
+    if tree is None or (tree.get("op") == "unknown" and not tree.get("terms")):
+        # Model koşul vermedi ya da boş "unknown" döndü: kurallı ayrıştırıcı metinden çıkarır (ayrı cümlelerdeki
+        # kurallar or'dur; bağlacı anlaşılmayan cümle yine unknown kalır).
+        rule_tree, warnings = fz_condition(body, rs)
+        if rule_tree is not None:
+            rs.fz_condition = rule_tree
+            rs.warnings = [*rs.warnings, *warnings]
+    rs.fz_condition_text = rs.fz_condition_text or _fz_text(body)
     return rs
 
 

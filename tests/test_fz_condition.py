@@ -80,10 +80,12 @@ def test_model_condition_validated_and_fallback():
     ok = R.model_rules(Fake({"op": "or", "terms": [{"ref": "attendance:lecture"}, {"ref": "points:1"}]}), CTIS359)
     assert ok.fz_condition["op"] == "or" and not ok.warnings
     bad = R.model_rules(Fake({"op": "xor", "terms": []}), CTIS359)
-    assert bad.fz_condition["op"] == "unknown" and bad.warnings
+    assert bad.warnings and bad.fz_condition["op"] == "or"   # geçersiz model ağacı: uyarı + kurallı yedek
     missing = R.model_rules(Fake(None), CTIS359)   # model vermedi: kurallı ayrıştırıcı metinden çıkarır
     assert missing.fz_condition == {"op": "or", "terms": [{"ref": "attendance:lecture"}, {"ref": "points:1"}]}
     assert "fz_condition" in R.MODEL_SYSTEM
+    empty = R.model_rules(Fake({"op": "unknown", "terms": []}), CTIS359)   # model belirleyemedi: kurallı yedek
+    assert empty.fz_condition == {"op": "or", "terms": [{"ref": "attendance:lecture"}, {"ref": "points:1"}]}
 
 
 def test_roundtrip_keeps_condition():
