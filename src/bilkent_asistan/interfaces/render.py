@@ -707,7 +707,8 @@ def render_grade(g: dict[str, Any]) -> list[str]:
     avg = f" · girilenlerin ortalaması %{g['average_so_far']:g}" if g["average_so_far"] is not None else ""
     out += ["", f"Toplanan {g['earned']:g} / {_num(g['graded_weight'])} puan{avg} · kalan ağırlık "
                 f"{_num(g['remaining_weight'])} (final {_num(g['final_weight'])})"]
-    out.append("Hedef (100 üzerinden toplam):")
+    out.append("Hedef (100 üzerinden toplam" + ("; harfler syllabus'taki tablodan" if g.get("letter_scale") else "")
+               + "):")
     for pl in g["plans"]:
         rest = pl["needed_avg_rest"]
         if pl.get("already_secured"):
@@ -722,7 +723,8 @@ def render_grade(g: dict[str, Any]) -> list[str]:
         if fin is not None and not pl.get("already_secured") and not pl.get("unreachable"):
             line += (" · diğerleri şimdiki ortalamanla gelirse finalden "
                      + ("%100'ün üstü gerekir" if pl.get("final_above_100") else f"%{fin:g}"))
-        out.append(f"  {pl['target']:g}: {line}")
+        label = f"{pl['letter']} ({pl['target']:g})" if pl.get("letter") else f"{pl['target']:g}"
+        out.append(f"  {label}: {line}")
     if len(g.get("final_components") or []) > 1:
         out.append("Final bileşenleri: " + ", ".join(f"{_clean(f['untrusted_name'])} {_num(f['weight'])}"
                                                     for f in g["final_components"]))

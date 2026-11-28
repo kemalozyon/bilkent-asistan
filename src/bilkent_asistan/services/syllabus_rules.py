@@ -46,7 +46,8 @@ RAW_MAX = 400
 # 3: modelin boş/belirsiz koşulu kurallı ayrıştırıcının ağacıyla tamamlanır.
 # 4: metin iki okumaya da uyuyorsa ölçü "both" (model tek birini seçmiş olsa da); FZ metni terimli cümleden.
 # 5: haftalık konulardaki kalem adları ("HW3: Team Mission, …") `aliases` olarak saklanır (madde 9).
-RULES_VERSION = 5
+# 6: harf notu tablosu (`letter_scale`, `boundary_rule`; madde 10).
+RULES_VERSION = 6
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,9 @@ class RuleSet:
     warnings: list[str] = field(default_factory=list)
     # "homework:3" → "Team Mission, Central Idea and SMART Goals" (haftalık konulardan; not eşleştirmesi için)
     aliases: dict[str, str] = field(default_factory=dict)
+    # Harf notu tablosu [{letter, min, max}] (artan) ve sınır kuralı (madde 10)
+    letter_scale: list[dict[str, Any]] = field(default_factory=list)
+    boundary_rule: str | None = None
 
     @property
     def empty(self) -> bool:
@@ -133,6 +137,7 @@ class RuleSet:
             "weeks": self.weeks, "method": self.method, "note": self.note,
             "fz_condition": self.fz_condition, "fz_condition_text": self.fz_condition_text,
             "warnings": self.warnings, "aliases": self.aliases,
+            "letter_scale": self.letter_scale, "boundary_rule": self.boundary_rule,
         }, ensure_ascii=False, sort_keys=True)
 
     @classmethod
@@ -155,6 +160,8 @@ class RuleSet:
             warnings=[str(w) for w in d.get("warnings") or []],
             aliases={str(k): str(v) for k, v in (d.get("aliases") or {}).items()}
             if isinstance(d.get("aliases"), dict) else {},
+            letter_scale=[r for r in d.get("letter_scale") or [] if isinstance(r, dict)],
+            boundary_rule=d.get("boundary_rule"),
         )
 
 
@@ -686,6 +693,66 @@ def aliases_for(conn: Any, course_id: int) -> dict[str, str]:
     return out
 
 
+# -- harf notu tablosu (madde 10) ----------------------------------------------------------------------
+
+LETTERS = ("A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", "FX", "FZ", "F/FX")
+_L = r"(F/FX|FX|FZ|[A-D][+-]?|F)"
+_N = r"(\d{1,3}(?:[.,]\d+)?)"
+_SCALE_BELOW = re.compile(r"(?<![\w.])<\s*=?\s*" + _N + r"\s*:?\s*" + _L + r"(?![\w+-])")
+_SCALE_ABOVE = re.compile(r"(?<![\w.])(?:>|≥)\s*=?\s*" + _N + r"\s*:?\s*" + _L + r"(?![\w+-])")
+_SCALE_RANGE = re.compile(r"(?<![\w.])" + _N + r"\s*[-–]\s*" + _N + r"\s*:?\s*" + _L + r"(?![\w+-])")
+_SCALE_LETTER_FIRST = re.compile(r"(?<![\w])" + _L + r"\s*[:=(]\s*" + _N + r"\s*[-–]\s*" + _N + r"\)?")
+SCALE_MIN_ROWS = 5
+
+
+def _valid_scale(rows: Any) -> list[dict[str, Any]]:
+    out = []
+    for r in rows or []:
+        try:
+            letter, lo, hi = str(r["letter"]).upper(), float(r["min"]), float(r["max"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if letter in LETTERS and 0 <= lo < hi <= 100:
+            out.append({"letter": letter, "min": _n(lo), "max": _n(hi)})
+    out.sort(key=lambda r: r["min"])
+    return out if len(out) >= SCALE_MIN_ROWS and len({r["letter"] for r in out}) == len(out) else []
+
+
+def parse_letter_scale(text: str) -> tuple[list[dict[str, Any]], str | None]:
+    """Not tablosu: "<45 F/FX 45-50 D 50-54 D+ … >82 A" ya da "A: 90-100 …" → [{letter, min, max}] (artan).
+
+    Sınırlar komşu satırlarda aynı sayıyı paylaşıyorsa (74 hem B hem B+) hangi harfe dahil olduğu metinden belli
+    değildir: `boundary_rule: "unknown"` ve varsayılan olarak alt sınır dahil sayılır (74 → B+). Sınırlar ayrıksa
+    (70–73.99, 74–77.99) "explicit". Tablo bulunmazsa ([], None).
+    """
+    flat = re.sub(r"\s+", " ", text or "")
+    rows: list[dict[str, Any]] = []
+    for m in _SCALE_RANGE.finditer(flat):
+        rows.append({"letter": m.group(3).upper(), "min": _num(m.group(1)), "max": _num(m.group(2))})
+    for m in _SCALE_LETTER_FIRST.finditer(flat):
+        rows.append({"letter": m.group(1).upper(), "min": _num(m.group(2)), "max": _num(m.group(3))})
+    for m in _SCALE_BELOW.finditer(flat):
+        rows.append({"letter": m.group(2).upper(), "min": 0.0, "max": _num(m.group(1))})
+    for m in _SCALE_ABOVE.finditer(flat):
+        rows.append({"letter": m.group(2).upper(), "min": _num(m.group(1)), "max": 100.0})
+    seen: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        seen.setdefault(r["letter"], r)    # ilk tablo esas
+    scale = _valid_scale(list(seen.values()))
+    if not scale:
+        return [], None
+    shared = any(abs(a["max"] - b["min"]) < 1e-9 for a, b in zip(scale, scale[1:]))
+    return scale, ("unknown" if shared else "explicit")
+
+
+def letter_for(score: float, scale: list[dict[str, Any]]) -> str | None:
+    """Puanın harfi; sınırdaki puan alt sınırı olan (üstteki) harfe dahil sayılır."""
+    for r in sorted(scale, key=lambda r: -r["min"]):
+        if score >= r["min"]:
+            return r["letter"]
+    return None
+
+
 # -- giriş noktaları ---------------------------------------------------------------------------------
 
 def parse_rules(text: str) -> RuleSet:
@@ -695,6 +762,7 @@ def parse_rules(text: str) -> RuleSet:
     rs = RuleSet(assessments=assessments, attendance_rules=parse_attendance(clean),
                  points_rules=parse_points(clean), weeks=parse_weeks(clean), method="kural",
                  note=note, aliases=parse_aliases(clean)).validate()
+    rs.letter_scale, rs.boundary_rule = parse_letter_scale(clean)
     return with_fz_condition(rs, clean)
 
 
@@ -710,7 +778,8 @@ MODEL_SYSTEM = (
     '"consequence":"FZ|component_zero|no_final|points_loss","affected_components":["Lab Exam"],"raw_text":"..."}],'
     '"points_rules":[{"kind":"points|min_average","threshold":25,"out_of":100,"components":["midterm"],'
     '"before":"final|final_assignment","measure":"accumulated_points|average_of_graded|both","raw_text":"..."}],'
-    '"fz_condition":{"op":"or","terms":[{"ref":"attendance:lecture"},{"ref":"points:1"}]},"weeks":14}. '
+    '"fz_condition":{"op":"or","terms":[{"ref":"attendance:lecture"},{"ref":"points:1"}]},'
+    '"letter_scale":[{"letter":"A","min":90,"max":100}],"weeks":14}. '
     "Saat sınırı ('miss more than 12 hours') max_missed_hours'tur, yüzdeye çevirme. 'average below 30' "
     "min_average'dır, 'collect 30 points' points'tir; karıştırma. measure: 'collect/accumulate N points' "
     "accumulated_points, 'weighted average' average_of_graded, ikisi birden geçiyorsa both. fz_condition FZ'nin "
@@ -753,6 +822,13 @@ def model_rules(model: Any, text: str, max_chars: int = 14000) -> RuleSet:
             rs.warnings = [*rs.warnings, *warnings]
     rs.fz_condition_text = rs.fz_condition_text or _fz_text(body)
     rs.aliases = parse_aliases(body)
+    # Harf tablosu önce kurallı ayrıştırıcıdan; bulamazsa modelin verdiği (doğrulanmış) tablo.
+    scale, rule = parse_letter_scale(body)
+    if not scale:
+        scale, rule = _valid_scale(data.get("letter_scale")), "unknown"
+        if scale:
+            rs.warnings = [*rs.warnings, "harf tablosunu model okudu; sınır kuralı bilinmiyor"]
+    rs.letter_scale, rs.boundary_rule = scale, (rule if scale else None)
     return rs
 
 
@@ -840,6 +916,10 @@ def _pts_view(p: PointsRule, source: str) -> dict[str, Any]:
             "before": p.before, "source": source, "untrusted_raw_text": p.raw_text or None}
 
 
+BOUNDARY_NOTE = ("Tabloda komşu harfler aynı sınırı paylaşıyor (ör. 70-74 B, 74-78 B+); sınırdaki puanın hangi harfe "
+                 "dahil olduğu yazmıyor. Alt sınır dahil sayıldı (74 → B+); kesin bilgi için hocaya sor.")
+
+
 @dataclass
 class Unified:
     assessments: list[Assessment]
@@ -854,6 +934,9 @@ class Unified:
     fz_condition_text: str | None = None
     fz_source: str | None = None
     warnings: list[str] = field(default_factory=list)
+    letter_scale: list[dict[str, Any]] = field(default_factory=list)
+    boundary_rule: str | None = None
+    letter_scale_source: str | None = None
 
     def view(self) -> dict[str, Any]:
         return {
@@ -863,6 +946,9 @@ class Unified:
             "weeks": self.weeks, "weeks_source": self.weeks_source,
             "fz_condition": self.fz_condition, "fz_condition_source": self.fz_source,
             "untrusted_fz_condition_text": self.fz_condition_text,
+            "letter_scale": self.letter_scale, "boundary_rule": self.boundary_rule,
+            "letter_scale_source": self.letter_scale_source,
+            **({"letter_scale_note": BOUNDARY_NOTE} if self.boundary_rule == "unknown" else {}),
             "conflicts": self.conflicts, "sources": self.sources, "warnings": self.warnings,
         }
 
@@ -909,9 +995,12 @@ def merge(moodle: RuleSet | None, stars: RuleSet | None, *, moodle_meta: dict[st
     other = s if src is m else m
     if src.fz_condition and other.fz_condition and _ops(src.fz_condition) != _ops(other.fz_condition):
         conflicts.append({"field": "fz_condition", "moodle": _ops(m.fz_condition), "stars": _ops(s.fz_condition)})
+    scale_src = m if m.letter_scale else s
     return Unified(assessments, a_src, att, pts, weeks, w_src, conflicts, sources,
                    fz_condition=src.fz_condition, fz_condition_text=src.fz_condition_text, fz_source=cond_src,
-                   warnings=list(src.warnings))
+                   warnings=list(src.warnings), letter_scale=list(scale_src.letter_scale),
+                   boundary_rule=scale_src.boundary_rule,
+                   letter_scale_source=("moodle" if scale_src is m else "stars") if scale_src.letter_scale else None)
 
 
 def _ops(node: dict[str, Any] | None) -> str:

@@ -71,7 +71,7 @@ LIMITS = [
     "STARS'a araç kendisi giriş yapmaz: giriş penceresinde şifre ve kodu kullanıcı girer; okumalar yalnızca GET.",
     "Moodle'a tek yazma: onaylı ödev teslimi (her seferinde tam plan + onay; foruma yazmaz, mesaj göndermez).",
     "Süreli ödevler buradan teslim edilmez (Moodle sayacını başlatmamak için).",
-    "Not hesabı (`bilkent grade`) bizim hesabımızdır: syllabus ağırlıkları + başlıktan tahminle eşleşen notlar; harf sınırları bilinmediği için hedefler yüzdedir.",
+    "Not hesabı (`bilkent grade`) bizim hesabımızdır: syllabus ağırlıkları + tahminle eşleşen notlar (her eşleşmede güven ve gerekçe; elle: `--map`). Syllabus'ta harf tablosu varsa (ör. '70-74 B') hedefler harf olarak verilebilir ve varsayılan hedefler harf sınırlarıdır; yoksa hedefler yüzdedir. Sınır puanının hangi harfe dahil olduğu yazmıyorsa alt sınır dahil sayılır (boundary_rule).",
     "Moodle syllabus'ından ağırlık (`grade --from-moodle`): dosya Moodle'dan indirilir; model ayarlıysa metni model okur (uzak modelse metin oraya gider), yoksa kurallı ayrıştırıcı; kaydetmeden önce onay ister.",
     "Devam ve FZ kuralları birleşik syllabus'tan (Moodle > STARS): saat sınırı doğrudan, yüzde sınırı haftalık saat × syllabus'taki hafta sayısıyla (yoksa 14 varsayılır); ders ve lab ayrı. Lab devamı STARS'ta kayıtlı değilse kaçırılan saat bilinmez.",
     "Moodle'da tamamlanma takibi Bilkent derslerinde kapalı; bu yüzden gösterilmiyor.",

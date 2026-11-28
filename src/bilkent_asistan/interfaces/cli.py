@@ -161,6 +161,7 @@ from bilkent_asistan.services.moodle_syllabus import (
 )
 from bilkent_asistan.services.people import build_people, build_person, build_search
 from bilkent_asistan.services.planning import (
+    TargetError,
     build_grade_plan,
     build_ics,
     grade_components,
@@ -810,9 +811,10 @@ def syllabus(
 @app.command()
 def grade(
     course: str = typer.Argument(..., help="Ders kodu ya da adı, ör. CTIS365.", autocompletion=complete_course),
-    target: list[float] = typer.Option(
-        [], "--target", "-t", min=0, max=100,
-        help="Hedef toplam (100 üzerinden); birden çok verilebilir. Verilmezse 50, 60, 70, 80, 90."),
+    target: list[str] = typer.Option(
+        [], "--target", "-t",
+        help=("Hedef: toplam (100 üzerinden) ya da harf (syllabus'ta harf tablosu varsa), ör. -t B+ -t 75; birden "
+              "çok verilebilir. Verilmezse harf tablosu biliniyorsa harflerin alt sınırları, yoksa 50, 60, 70, 80, 90.")),
     set_: list[str] = typer.Option(
         [], "--set", metavar="N=PUAN",
         help="Elle not gir: N listedeki [n], PUAN 0–100 yüzde; ör. --set 2=72. Otomatik eşleşmenin önüne geçer."),
@@ -883,8 +885,12 @@ def grade(
                                        (ref.id, comps[idx - 1]["ord"]))
     if map_ or unmap:
         _apply_mappings(store, ref, map_, unmap, now_s)
-    targets = tuple(target) if target else None
-    plan = build_grade_plan(store, ref, targets) if targets else build_grade_plan(store, ref)
+    try:
+        plan = build_grade_plan(store, ref, tuple(target) or None)
+    except TargetError as exc:
+        typer.echo(f"{FAIL} {exc.message}" + (f" (harfler: {', '.join(exc.extra['letters'])})"
+                                             if exc.extra.get("letters") else ""))
+        raise typer.Exit(1) from None
     _echo_lines(render_grade(plan))
     if not comps:
         raise typer.Exit(1)

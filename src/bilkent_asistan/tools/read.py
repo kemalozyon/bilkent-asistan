@@ -14,6 +14,7 @@ altında; CLI aynı modelleri basar.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -29,7 +30,7 @@ from bilkent_asistan.services.gpa import GpaError, project_gpa
 from bilkent_asistan.services.grades import NOTE as grades_note
 from bilkent_asistan.services.grades import course_grades
 from bilkent_asistan.services.mail_tasks import local_today, mail_block, resolve_mail_items
-from bilkent_asistan.services.planning import build_grade_plan
+from bilkent_asistan.services.planning import TargetError, build_grade_plan
 from bilkent_asistan.services.stars import (
     build_academic,
     build_attendance,
@@ -164,15 +165,21 @@ class ChangesArgs(_CourseArg):
 
 class GradeArgs(_Args):
     course: str = Field(min_length=1, description="Ders kodu ya da adı, ör. 'CTIS 365'.")
-    targets: list[float] = Field(default_factory=list, max_length=10,
-                                 description=("Hedef toplamlar, 100 üzerinden yüzde (ör. [70, 80]). "
-                                              "Boş: 50, 60, 70, 80, 90."))
+    targets: list[float | str] = Field(default_factory=list, max_length=10, description=(
+        "Hedefler: 100 üzerinden yüzde ya da harf (syllabus'ta harf tablosu varsa), ör. ['B+', 75]. Boş: harf "
+        "tablosu biliniyorsa geçer harflerin alt sınırları, yoksa 50, 60, 70, 80, 90."))
 
     @field_validator("targets")
     @classmethod
-    def _in_range(cls, v: list[float]) -> list[float]:
-        if any(not 0 <= t <= 100 for t in v):
-            raise ValueError("hedefler 0–100 arası olmalı")
+    def _in_range(cls, v: list[float | str]) -> list[float | str]:
+        for t in v:
+            if isinstance(t, str):
+                if not re.fullmatch(r"\s*(?:[A-Fa-f][+-]?|F/FX|FX|FZ|\d+(?:[.,]\d+)?)\s*", t):
+                    raise ValueError(f"hedef harf (ör. 'B+') ya da 0–100 sayı olmalı: {t!r}")
+                if t.strip()[0].isdigit() and not 0 <= float(t.replace(",", ".")) <= 100:
+                    raise ValueError("hedefler 0–100 arası olmalı")
+            elif not 0 <= t <= 100:
+                raise ValueError("hedefler 0–100 arası olmalı")
         return v
 
 
@@ -181,8 +188,10 @@ class GradeArgs(_Args):
 def calc_needed_grade(ctx: ToolContext, args: GradeArgs) -> dict[str, Any]:
     course = _course(ctx, args.course)
     assert course is not None  # min_length=1
-    plan = (build_grade_plan(ctx.store, course, tuple(args.targets)) if args.targets
-            else build_grade_plan(ctx.store, course))
+    try:
+        plan = build_grade_plan(ctx.store, course, tuple(args.targets) or None)
+    except TargetError as exc:
+        raise ToolError(exc.code, exc.message, **exc.extra) from None
     if not plan["components"]:
         raise ToolError("no_weights", f"{course.label} için ağırlık yok: STARS syllabus'ı okunmamış; "
                         "get_syllabus_text ile okuyup save_grade_weights önerilebilir")
@@ -459,7 +468,9 @@ TOOLS = (
                      "(ders/lab ayrı; yüzde ya da en çok kaçırılabilecek saat; sonucu FZ/bileşen sıfır/finale "
                      "giremez), FZ puan eşikleri. Kurallar ve ağırlıklar Moodle syllabus'ı (hocanın dosyası, sync'te "
                      "ayrıştırılır) esas alınarak birleştirilmiştir, yoksa STARS; her kaydın kaynağı `source`'ta, "
-                     "çelişkiler `conflicts` alanında. `syllabus` alanı STARS sayfası (koordinatör, önkoşul, "
+                     "çelişkiler `conflicts` alanında. letter_scale: syllabus'taki harf tablosu [{letter, min, max}] "
+                     "(boundary_rule: explicit | unknown — unknown ise sınır puanı alt sınırın harfine dahil "
+                     "sayılır); fz_condition: FZ koşul ağacı. `syllabus` alanı STARS sayfası (koordinatör, önkoşul, "
                      "haftalık konular)."),
         params=RequiredCourseArg, handler=get_syllabus, level=Level.READ,
     ),

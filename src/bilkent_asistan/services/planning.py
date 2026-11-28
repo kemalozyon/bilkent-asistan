@@ -767,7 +767,40 @@ def _fz_condition(store: Store, course_id: int, u: Any, points: list[dict[str, A
             "status": eval_condition(u.fz_condition, {k: v["status"] for k, v in terms.items()})}
 
 
-def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float, ...] = DEFAULT_TARGETS
+class TargetError(ValueError):
+    def __init__(self, code: str, message: str, **extra: Any) -> None:
+        super().__init__(message)
+        self.code, self.message, self.extra = code, message, extra
+
+
+def resolve_targets(targets: tuple[float | str, ...] | None, scale: list[dict[str, Any]]
+                    ) -> tuple[list[tuple[float, str | None]], str]:
+    """Hedefler: sayı (100 üzerinden) ya da harf ("B+"). Harf tablosu biliniyorsa varsayılan hedefler geçer
+    harflerin alt sınırlarıdır; bilinmiyorsa DEFAULT_TARGETS. Dönüş: [(değer, harf)], kaynak."""
+    from bilkent_asistan.services.syllabus_rules import letter_for
+
+    mins = {r["letter"]: float(r["min"]) for r in scale}
+    if not targets:
+        if scale:
+            passing = [r for r in scale if r["min"] > 0 and not r["letter"].startswith("F")]
+            return [(float(r["min"]), r["letter"]) for r in passing], "letter_scale"
+        return [(float(t), None) for t in DEFAULT_TARGETS], "default"
+    out: list[tuple[float, str | None]] = []
+    for t in targets:
+        if isinstance(t, str) and not re.fullmatch(r"\s*\d+(?:[.,]\d+)?\s*", t):
+            letter = t.strip().upper()
+            if not scale:
+                raise TargetError("no_letter_scale", "bu dersin syllabus'ında harf tablosu yok; hedefi yüzde ver")
+            if letter not in mins:
+                raise TargetError("unknown_letter", f"'{t}' harf tablosunda yok", letters=list(mins))
+            out.append((mins[letter], letter))
+        else:
+            v = float(str(t).replace(",", "."))
+            out.append((v, letter_for(v, scale) if scale else None))
+    return out, "given"
+
+
+def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float | str, ...] | None = None
                      ) -> dict[str, Any]:
     """Syllabus ağırlıkları + bulunan notlar → toplanan puan, kalan ağırlık, hedefler için gereken ortalama.
 
@@ -844,13 +877,19 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
     finals = [(c, r) for c, r in zip(comps, rows, strict=True) if c["category"] == "final"]
     final_w = sum(float(c["weight"] or 0) * (1 - r["done_fraction"]) for c, r in finals)
     other_rem = remaining - final_w
+    from bilkent_asistan.services.syllabus_rules import unified_for
+
+    u = unified_for(conn, course.id)
+    resolved, targets_source = resolve_targets(targets, u.letter_scale)
     plans = []
-    for t in targets:
+    for t, letter in resolved:
         need_avg = 100 * (t - earned) / remaining if remaining > 0 else None
         need_final = None
         if final_w > 0 and avg is not None:
             need_final = 100 * (t - earned - other_rem * avg / 100) / final_w
-        plan: dict[str, Any] = {"target": t}
+        plan: dict[str, Any] = {"target": hours_value(t)}
+        if u.letter_scale:
+            plan["letter"] = letter
         values = {"needed_avg_rest": need_avg, "needed_final_if_rest_at_avg": need_final}
         for k, v in values.items():
             plan[k] = None if v is None else round(min(max(v, 0.0), 100.0), 1)
@@ -859,9 +898,6 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
         plan["final_above_100"] = need_final is not None and need_final > 100
         plans.append(plan)
 
-    from bilkent_asistan.services.syllabus_rules import unified_for
-
-    u = unified_for(conn, course.id)
     srow = conn.execute("SELECT final_requirement FROM syllabi WHERE course_id = ?", (course.id,)).fetchone()
     att = next((a for a in attendance_limits(store) if a["course"] == course.label), None)
     fz: dict[str, Any] = {"untrusted_rule": (srow["final_requirement"] if srow else None) or next(
@@ -890,7 +926,10 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
         "unmatched_items": ev["unmatched"],
         "course_total_check": info,
         **({"course_total_check_reason": reason} if info is None and reason else {}),
-        "warnings": warnings, "plans": plans, "fz": fz,
+        "warnings": warnings, "plans": plans, "targets_source": targets_source,
+        "letter_scale": u.letter_scale or None,
+        **({"boundary_rule": u.boundary_rule} if u.letter_scale else {}),
+        "fz": fz,
         "note": ("Bu hesap bizim: birleşik syllabus ağırlıkları (Moodle esas) ve bulunan notlarla. Not eşleştirmesi "
                  "tahmindir (başlık, tür/numara, Moodle aralığı, syllabus haftalık konuları; her bileşende "
                  "match_confidence/match_reason); yanlışsa `bilkent grade DERS --map N=NOT_ID[:ORAN]` ile bağla ya da "
