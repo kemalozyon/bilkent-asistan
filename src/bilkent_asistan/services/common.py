@@ -29,15 +29,10 @@ def local_time(iso: str | None, tz: str) -> str | None:
 
 
 def humanize(delta: timedelta) -> str:
-    """Pozitif süre → '2 gün 3 saat' / '3 saat 15 dakika' / '15 dakika'."""
-    minutes = int(abs(delta).total_seconds() // 60)
-    days, rem = divmod(minutes, 24 * 60)
-    hours, mins = divmod(rem, 60)
-    if days:
-        return f"{days} gün {hours} saat" if hours else f"{days} gün"
-    if hours:
-        return f"{hours} saat {mins} dakika" if mins else f"{hours} saat"
-    return f"{mins} dakika"
+    """Pozitif süre → '2 gün 3 saat' / '3 saat 15 dakika' / '15 dakika' (dil: i18n)."""
+    from bilkent_asistan import i18n
+
+    return i18n.humanize(delta)
 
 
 def course_label(row: sqlite3.Row) -> str:

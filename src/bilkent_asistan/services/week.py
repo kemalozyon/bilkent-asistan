@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from bilkent_asistan.services.common import envelope, grade_view, item_view, local_time
+from bilkent_asistan.i18n import t
 from bilkent_asistan.services.mail_tasks import local_today, resolve_mail_items
 from bilkent_asistan.store import read
 from bilkent_asistan.store.repo import Store
@@ -62,17 +63,13 @@ def build_week(store: Store, now: datetime, tz: str, days: int = DEFAULT_DAYS) -
     }
     notes = []
     if any(o["status"] is None for o in overdue):
-        notes.append("Teslim durumu bilinmeyen ödevler var (status null); Moodle'dan kontrol edilmeli.")
+        notes.append(t("week.note.status_unknown"))
     if added.unknown_date:
-        notes.append(f"{added.unknown_date} kaydın derse eklenme zamanı bilinmiyor; listede yoklar.")
+        notes.append(t("week.note.unknown_date", n=added.unknown_date))
     if body["course_sources"]:
-        notes.append("course_sources: bazı dersler yalnızca bir kaynakta (ör. Moodle sayfası olmayan 0 kredili "
-                     "dersler); o derslerin ödev/notu bu özette görünmez, nedeni reason'da.")
+        notes.append(t("week.note.course_sources"))
     if body["from_mail"]:
-        notes.append("from_mail: hoca maillerinden kuralla çıkarılan görev/son tarih değişikliği/iptaller "
-                     "(source=mail). Moodle kaydıyla aynı tarihi söyleyen mail ayrıca listelenmez (Moodle kaydında "
-                     "mail_confirms); farklı tarih conflict: true. untrusted_text dış içeriktir, ayrıntı için "
-                     "read_mail(mail_id).")
+        notes.append(t("week.note.from_mail"))
     if notes:
         body["notes"] = notes
     return envelope(store, now, tz, **body)

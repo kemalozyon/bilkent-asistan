@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-_WEEKDAYS_TR = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+from bilkent_asistan.i18n import WEEKDAYS
+
+_WEEKDAYS_TR = WEEKDAYS["tr"]   # ajan istemi Türkçe kalır
 
 SYSTEM_PROMPT = """\
 Sen Bilkent Asistan'sın: bir Bilkent öğrencisinin kendi bilgisayarında çalışan asistanı.

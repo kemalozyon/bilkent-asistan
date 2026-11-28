@@ -121,10 +121,18 @@ def compact(tool: str, body: dict[str, Any]) -> dict[str, Any]:
     return _trim(out, tool)
 
 
-def description(tool: str, base: str) -> str:
-    """Compact modda tool açıklaması: yanıttan çıkarılan sabit notlar buraya eklenir."""
-    notes = [text for _, text in _constant_notes().get(tool, [])]
-    out = base + (" " + EXTRA_DESCRIPTION[tool] if tool in EXTRA_DESCRIPTION else "")
+EXTRA_DESCRIPTION_EN = {"list_changes": "In compact responses a change row without source is from moodle."}
+
+
+def description(tool: str, base: str, lang: str = "tr") -> str:
+    """Compact modda tool açıklaması: yanıttan çıkarılan sabit notlar buraya eklenir (açıklamanın dilinde)."""
+    from bilkent_asistan.i18n_tools import note
+
+    notes = [note(text, lang) for _, text in _constant_notes().get(tool, [])]
+    extra = (EXTRA_DESCRIPTION_EN if lang == "en" else EXTRA_DESCRIPTION).get(tool)
+    out = base + (" " + extra if extra else "")
     if not notes:
         return out
-    return out + " Sabit notlar (yanıtta tekrar edilmez): " + " ".join(notes)
+    head = " Constant notes (not repeated in responses): " if lang == "en" else \
+        " Sabit notlar (yanıtta tekrar edilmez): "
+    return out + head + " ".join(notes)

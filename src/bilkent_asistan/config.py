@@ -125,6 +125,8 @@ def parse_hhmm(value: object) -> tuple[int, int] | None:
 class McpSettings:
     # Yanıt boyutu (madde 14): compact (varsayılan) | full. Yalnızca MCP; CLI etkilenmez.
     verbosity: str = "compact"
+    # MCP tool açıklamalarının dili (madde 16): tr | en; None = üst düzey `language`.
+    description_language: str | None = None
 
 
 @dataclass(frozen=True)
@@ -132,6 +134,8 @@ class Settings:
     home: Path
     moodle_base_url: str = DEFAULT_MOODLE_BASE_URL
     timezone: str = DEFAULT_TIMEZONE
+    # Kullanıcıya görünen metinlerin dili (madde 16): tr (varsayılan) | en. config.toml üst düzey `language`.
+    language: str = "tr"
     llm: LlmSettings = field(default_factory=LlmSettings)
     sync: SyncSettings = field(default_factory=SyncSettings)
     notify: NotifySettings = field(default_factory=NotifySettings)
@@ -178,7 +182,21 @@ def ensure_home(home: Path) -> Path:
     return home
 
 
+def _lang(value: object, default: str | None) -> str | None:
+    text = str(value).strip().lower() if value is not None else ""
+    return text if text in ("tr", "en") else default
+
+
 def load_settings(home: Path | None = None) -> Settings:
+    """Ayarları okur ve metin dilini (i18n) ayara göre seçer: her giriş noktası (CLI, MCP, uygulama) buradan geçer."""
+    from bilkent_asistan import i18n
+
+    settings = _read_settings(home)
+    i18n.set_language(settings.language, settings.mcp.description_language)
+    return settings
+
+
+def _read_settings(home: Path | None = None) -> Settings:
     home = home or resolve_home()
     config_path = home / "config.toml"
     data: dict = {}
@@ -196,7 +214,8 @@ def load_settings(home: Path | None = None) -> Settings:
     mail = data.get("mail", {}) if isinstance(data.get("mail"), dict) else {}
     me = data.get("me", {}) if isinstance(data.get("me"), dict) else {}
     mcp = data.get("mcp", {}) if isinstance(data.get("mcp"), dict) else {}
-    known_top = {"moodle", "timezone", "llm", "sync", "files", "notify", "brief", "stars", "mail", "me", "mcp"}
+    known_top = {"moodle", "timezone", "llm", "sync", "files", "notify", "brief", "stars", "mail", "me", "mcp",
+                 "language"}
     exam_minutes = int(sync.get("exam_day_minutes", DEFAULT_EXAM_DAY_MINUTES))
     raw_names = me.get("names", [])
     if isinstance(raw_names, str):
@@ -249,7 +268,9 @@ def load_settings(home: Path | None = None) -> Settings:
         mcp=McpSettings(
             verbosity=str(mcp.get("verbosity", "compact")).strip().lower()
             if str(mcp.get("verbosity", "compact")).strip().lower() in ("compact", "full") else "compact",
+            description_language=_lang(mcp.get("description_language"), None),
         ),
+        language=_lang(data.get("language"), "tr") or "tr",
         download_dir=Path(str(files["download_dir"])).expanduser() if files.get("download_dir")
         else DEFAULT_DOWNLOAD_DIR,
         unknown_keys=unknown,

@@ -2314,12 +2314,14 @@ def _short_args(raw: object) -> str:
 
 def _freshness_line(ctx: ToolContext) -> str:
     info = freshness_info(ctx, ctx.clock())
+    from bilkent_asistan.i18n import t
+
     if info["last_sync_local"] is None:
-        return f"{WARN} Moodle henüz sync edilmedi — `bilkent sync` çalıştırın."
+        return f"{WARN} {t('fresh.never')}"
     stamp = f"{datetime.fromisoformat(info['last_sync_local']):%d.%m %H:%M}"
-    line = f"Moodle verisi: son sync {stamp} ({info['age_hours']} saat önce)"
+    line = t("fresh.line", stamp=stamp, hours=info["age_hours"])
     if info["stale"]:
-        return f"{WARN} {line} — eski, `bilkent sync` önerilir."
+        return f"{WARN} {t('fresh.stale', line=line)}"
     return line
 
 

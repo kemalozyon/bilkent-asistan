@@ -13,13 +13,13 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from bilkent_asistan import i18n
 from bilkent_asistan.harness.llm import ChatModel
 from bilkent_asistan.services.changes import GRADE_KINDS, build_changes, change_view
 from bilkent_asistan.services.common import freshness_all, item_view, local_time
 from bilkent_asistan.services.mail import mail_summary
 from bilkent_asistan.services.planning import attendance_limits, attendance_warning_text, conflict_text, exam_conflicts
 from bilkent_asistan.services.stars import (
-    WEEKDAYS_TR,
     academic_summary,
     day_blocks,
     hours_value,
@@ -67,7 +67,7 @@ def build_brief(store: Store, now: datetime, tz: str) -> dict[str, Any]:
                     "note": "devam verisi yok"} for a in limits if a["status"] == "unknown" and a["course"] not in known]
     return {
         "now_local": local_time(now_s, tz),
-        "today": {"day": WEEKDAYS_TR[weekday], "blocks": day_blocks(store, weekday),
+        "today": {"day": i18n.weekday(weekday), "blocks": day_blocks(store, weekday),
                   "has_schedule": bool(read.schedule(conn))},
         "announced_grades": grades,
         "new_absences": absences,

@@ -19,7 +19,8 @@ from zoneinfo import ZoneInfo
 
 from bilkent_asistan import grade_match
 from bilkent_asistan.services.common import item_view
-from bilkent_asistan.services.stars import SEMESTER_WEEKS_DEFAULT, WEEKDAYS_TR, day_blocks, hours_value
+from bilkent_asistan import i18n
+from bilkent_asistan.services.stars import SEMESTER_WEEKS_DEFAULT, day_blocks, hours_value
 from bilkent_asistan.services.syllabus_rules import parse_attendance, parse_points
 from bilkent_asistan.store import read
 from bilkent_asistan.store.repo import Store
@@ -268,7 +269,7 @@ def exam_conflicts(store: Store, now: datetime, tz: str, days: int = CONFLICT_DA
         if len(courses) < 2 and not nearby:
             continue
         out.append({
-            "date": day, "weekday": WEEKDAYS_TR[datetime.fromisoformat(day).weekday()],
+            "date": day, "weekday": i18n.weekday(datetime.fromisoformat(day).weekday()),
             "exam_courses": courses, "same_day_exams": len(courses) >= 2,
             "deadlines": [{"course": d["course"], "untrusted_title": d["untrusted_title"],
                            "due_local": d.get("due_local")} for d in nearby],

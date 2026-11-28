@@ -30,7 +30,9 @@ from bilkent_asistan.store import read
 
 Item = tuple[str, str]
 
-WEEKDAYS_TR = ("pazartesi", "salı", "çarşamba", "perşembe", "cuma", "cumartesi", "pazar")
+from bilkent_asistan.i18n import WEEKDAYS as _WEEKDAYS
+
+WEEKDAYS_TR = tuple(d.lower() for d in _WEEKDAYS["tr"])   # tamamlama girdileri (Türkçe)
 ROLES: tuple[Item, ...] = (("kadro", "hoca ve asistanlar"), ("öğrenci", "öğrenciler"))
 
 # Tab menüsünde açıklama tek satır kalsın: Typer metni Rich ile 80 sütunda kırar,

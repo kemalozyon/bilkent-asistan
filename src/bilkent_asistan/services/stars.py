@@ -15,10 +15,11 @@ from bilkent_asistan.services import common
 from bilkent_asistan.services.common import envelope, item_view
 from bilkent_asistan.services.gpa import credit_summary
 from bilkent_asistan.store import read
+from bilkent_asistan import i18n
 from bilkent_asistan.store.repo import Store
 from bilkent_asistan.timeutil import to_iso
 
-WEEKDAYS_TR = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+WEEKDAYS_TR = i18n.WEEKDAYS["tr"]   # girdi ayrıştırma (parse_day); çıktıdaki gün adı i18n.weekday
 _DAY_ALIASES = {
     **{d.lower(): i for i, d in enumerate(WEEKDAYS_TR)},
     **{d: i for i, d in enumerate(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))},
@@ -169,7 +170,7 @@ def merged_blocks(rows: list[Any]) -> list[dict[str, Any]]:
             prev["hours"] += 1
             prev["spare_hours"] += int(r["spare"])
             continue
-        out.append({"weekday": r["weekday"], "day": WEEKDAYS_TR[r["weekday"]], "start": r["start"],
+        out.append({"weekday": r["weekday"], "day": i18n.weekday(r["weekday"]), "start": r["start"],
                     "end": r["end_"], "course": r["course_code"] or "?", "section": r["section"],
                     "untrusted_room": r["room"], "kind": r["kind"], "hours": 1, "spare_hours": int(r["spare"])})
     return out
@@ -190,7 +191,7 @@ def build_schedule(store: Store, now: datetime, tz: str, weekday: int | None = N
     if cancelled:
         note += (" cancelled=true: önümüzdeki 7 gündeki o ders/lab, hocanın mailine göre yapılmayacak "
                  "(cancelled_date, cancel_mail_id; ayrıntı read_mail).")
-    body: dict[str, Any] = {"day": WEEKDAYS_TR[weekday] if weekday is not None else None, "blocks": blocks,
+    body: dict[str, Any] = {"day": i18n.weekday(weekday) if weekday is not None else None, "blocks": blocks,
                             "note": note}
     return envelope(store, now, tz, **body)
 
@@ -288,8 +289,8 @@ def build_overview(store: Store, now: datetime, tz: str) -> dict[str, Any]:
     att = build_attendance(store, now, tz)
     return envelope(store, now, tz,
                     academic=academic_summary(store, tz),
-                    today={"day": WEEKDAYS_TR[today], "blocks": day_blocks(store, today)},
-                    tomorrow={"day": WEEKDAYS_TR[(today + 1) % 7], "blocks": day_blocks(store, (today + 1) % 7)},
+                    today={"day": i18n.weekday(today), "blocks": day_blocks(store, today)},
+                    tomorrow={"day": i18n.weekday((today + 1) % 7), "blocks": day_blocks(store, (today + 1) % 7)},
                     exams=exams["exams"][:6], exams_total=exams["count"],
                     attendance=att["courses"])
 

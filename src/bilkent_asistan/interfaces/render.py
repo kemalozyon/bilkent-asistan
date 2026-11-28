@@ -10,11 +10,16 @@ import re
 from datetime import datetime
 from typing import Any
 
+from bilkent_asistan import i18n
+from bilkent_asistan.i18n import t
 from bilkent_asistan.services.changes import describe_change
 from bilkent_asistan.services.planning import attendance_warning_text, conflict_text
 
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\x1b]")
 FEEDBACK_MAX = 160
+
+
+MAIL_KINDS = ("task", "cancellation", "deadline_change", "exam_info")
 
 
 def _clean(text: Any) -> str:
@@ -28,38 +33,35 @@ def _when(local_iso: str | None) -> str:
     return f"{dt:%d.%m %H:%M}"
 
 
-_WEEKDAYS = ("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
-
-
 def _day(local_iso: str | None) -> str:
     if not local_iso:
         return "-"
     dt = datetime.fromisoformat(local_iso)
-    return f"{_WEEKDAYS[dt.weekday()]} {dt:%d.%m %H:%M}"
+    return f"{i18n.weekday(dt.weekday(), short=True)} {dt:%d.%m %H:%M}"
 
 
-_KIND_TR = {"assignment": "ödev", "quiz": "quiz", "exam": "sınav", "announcement": "duyuru"}
-_MODULE_TR = {"resource": "dosya", "file": "dosya", "folder": "klasör", "url": "bağlantı", "page": "sayfa",
-              "forum": "forum", "label": "etiket", "lti": "harici araç", "bigbluebuttonbn": "canlı ders",
-              "book": "kitap"}
+_KINDS = ("assignment", "quiz", "exam", "announcement")
+_MODULES = ("resource", "file", "folder", "url", "page", "forum", "label", "lti", "bigbluebuttonbn", "book")
 
 
 def _kind(it: dict[str, Any]) -> str:
     if it.get("kind") == "resource":
-        return _MODULE_TR.get(it.get("module") or "", it.get("module") or "kaynak")
-    return _KIND_TR.get(it.get("kind") or "", it.get("kind") or "")
+        module = it.get("module") or ""
+        return t(f"module.{module}") if module in _MODULES else (module or t("module.other"))
+    kind = it.get("kind") or ""
+    return t(f"kind.{kind}") if kind in _KINDS else kind
 
 
 def _status(it: dict[str, Any]) -> str:
     if it.get("kind") != "assignment":
         return ""
     if it.get("submitted") is True:
-        return " · teslim edildi"
+        return t("status.submitted")
     if it.get("status") == "draft":
-        return " · taslak (gönderilmedi)"
+        return t("status.draft")
     if it.get("status") is None:
-        return " · teslim durumu bilinmiyor"
-    return " · teslim edilmedi"
+        return t("status.unknown")
+    return t("status.not_submitted")
 
 
 def _title(it: dict[str, Any]) -> str:
@@ -71,16 +73,16 @@ def _title(it: dict[str, Any]) -> str:
 
 def _grade_line(g: dict[str, Any], *, course: bool) -> str:
     head = f"{g['course']} · " if course and g.get("course") else ""
-    grade = g.get("grade") if g.get("graded") else "not yok"
+    grade = g.get("grade") if g.get("graded") else t("grade.none")
     extra = []
     if g.get("range"):
-        extra.append(f"aralık {g['range']}")
+        extra.append(t("grade.range", range=g["range"]))
     if g.get("percentage"):
         extra.append(g["percentage"])
     if g.get("weight"):
-        extra.append(f"ağırlık {g['weight']}")
+        extra.append(t("grade.weight", weight=g["weight"]))
     if g.get("hidden"):
-        extra.append("gizli")
+        extra.append(t("grade.hidden"))
     tail = f" ({', '.join(extra)})" if extra else ""
     return f"{head}{_clean(g.get('untrusted_title'))}: {grade}{tail}"
 
@@ -94,52 +96,53 @@ def _feedback(g: dict[str, Any]) -> str | None:
 
 def render_week(w: dict[str, Any]) -> list[str]:
     days = w["window"]["days"]
-    out = [f"Bu hafta ({days} gün) — şu an {_day(w['now_local'])}", ""]
+    out = [t("week.title", days=days, now=_day(w["now_local"])), ""]
 
-    out.append(f"Yaklaşan teslim, quiz ve sınavlar ({len(w['upcoming'])})")
+    out.append(t("week.upcoming", n=len(w["upcoming"])))
     for it in w["upcoming"] or []:
         where = f" · {_clean(it['untrusted_location'])}" if it.get("untrusted_location") else ""
         out.append(f"  {_day(it.get('due_local'))}  {it['course']} · {_kind(it)} · {_title(it)}{where}"
-                   f" — {it.get('remaining', '')} kaldı{_status(it)}")
+                   f" — {t('left', time=it.get('remaining', ''))}{_status(it)}")
     if not w["upcoming"]:
-        out.append("  yok")
+        out.append(f"  {t('none')}")
 
     if w.get("from_mail"):
-        out += ["", f"Hoca maillerinden ({len(w['from_mail'])})"]
-        for t in w["from_mail"]:
-            when = t["date_from"] if t["date_from"] == t["date_to"] else f"{t['date_from']}–{t['date_to'][5:]}"
-            what = "İPTAL" if t["kind"] == "cancellation" else "görev"
-            scope = " (lab)" if t["scope"] == "lab" else ""
-            out.append(f"  {when}  {t['course']} · {what}{scope} · {_clean(t['untrusted_text'])[:90]}")
+        out += ["", t("week.from_mail", n=len(w["from_mail"]))]
+        for m in w["from_mail"]:
+            when = m["date_from"] if m["date_from"] == m["date_to"] else f"{m['date_from']}–{m['date_to'][5:]}"
+            what = t(f"mail.kind.{m['kind']}") if m["kind"] in MAIL_KINDS else m["kind"]
+            scope = " (lab)" if m["scope"] == "lab" else ""
+            flag = t("mail.conflict") if m.get("conflict") else ""
+            out.append(f"  {when}  {m['course']} · {what}{scope} · {_clean(m['untrusted_text'])[:90]}{flag}")
 
     if w["overdue_unsubmitted"]:
-        out += ["", f"Süresi geçmiş, teslim edilmemiş ({len(w['overdue_unsubmitted'])})"]
+        out += ["", t("week.overdue", n=len(w["overdue_unsubmitted"]))]
         for it in w["overdue_unsubmitted"]:
             out.append(f"  {_day(it.get('due_local'))}  {it['course']} · {_title(it)}"
-                       f" — {it.get('overdue_by', '')} geçti{_status(it)}")
+                       f" — {t('ago_passed', time=it.get('overdue_by', ''))}{_status(it)}")
 
-    out += ["", f"Yeni notlar ({len(w['new_grades'])})"]
+    out += ["", t("week.new_grades", n=len(w["new_grades"]))]
     for g in w["new_grades"]:
         out.append(f"  {_when(g.get('posted_local'))}  {_grade_line(g, course=True)}")
     if not w["new_grades"]:
-        out.append("  yok")
+        out.append(f"  {t('none')}")
 
-    out += ["", f"Yeni duyurular ({len(w['announcements'])})"]
+    out += ["", t("week.announcements", n=len(w["announcements"]))]
     for it in w["announcements"]:
         out.append(f"  {_when(it.get('added_local'))}  {it['course']} · {_title(it)}")
     if not w["announcements"]:
-        out.append("  yok")
+        out.append(f"  {t('none')}")
 
     total = sum(g["count"] for g in w["added"])
-    out += ["", f"Derslere eklenenler ({total}{'+' if w.get('added_truncated') else ''})"]
+    out += ["", t("week.added", n=f"{total}{'+' if w.get('added_truncated') else ''}")]
     for group in w["added"]:
         out.append(f"  {group['course']} ({group['count']})")
         for it in group["items"]:
             out.append(f"    {_when(it.get('added_local'))}  {_kind(it)} · {_title(it)}")
         if group["more"]:
-            out.append(f"    … {group['more']} tane daha (`bilkent course {group['course'].replace(' ', '')}`)")
+            out.append(f"    {t('week.more', n=group['more'], course=group['course'].replace(' ', ''))}")
     if not w["added"]:
-        out.append("  yok")
+        out.append(f"  {t('none')}")
 
     for note in w.get("notes", []):
         out += ["", f"! {note}"]
@@ -438,7 +441,8 @@ def render_course(c: dict[str, Any]) -> list[str]:
         out.append("  … daha fazlası var")
 
     if c["item_counts"]:
-        parts = ", ".join(f"{_MODULE_TR.get(k, _KIND_TR.get(k, k))} {n}" for k, n in c["item_counts"].items())
+        parts = ", ".join(f"{t(f'module.{k}') if k in _MODULES else t(f'kind.{k}') if k in _KINDS else k} {n}"
+                          for k, n in c["item_counts"].items())
         out += ["", f"Derste toplam: {parts}"]
     return out
 

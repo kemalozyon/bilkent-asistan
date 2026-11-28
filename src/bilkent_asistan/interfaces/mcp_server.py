@@ -49,6 +49,8 @@ from mcp.types import (
 )
 
 from bilkent_asistan.harness.tools import Level, Registry, ToolContext
+from bilkent_asistan import i18n
+from bilkent_asistan.i18n_tools import INSTRUCTIONS_EN, TOOL_EN, translate
 from bilkent_asistan.interfaces.compact import DEFAULT_VERBOSITY
 from bilkent_asistan.interfaces.compact import compact as compact_body
 from bilkent_asistan.interfaces.compact import description as compact_description
@@ -147,17 +149,28 @@ async def run_sync(source: str) -> dict[str, Any]:
 
 
 def mcp_tools(registry: Registry, writes: tuple[WriteTool, ...] = WRITE_TOOLS,
-              ui: frozenset[str] | None = None, verbosity: str = DEFAULT_VERBOSITY) -> list[McpTool]:
-    """ui: HTML'i bulunan görünüm uri'leri (None: ui_dist'e bakılır). compact: sabit notlar açıklamaya taşınır."""
+              ui: frozenset[str] | None = None, verbosity: str = DEFAULT_VERBOSITY,
+              language: str | None = None) -> list[McpTool]:
+    """ui: HTML'i bulunan görünüm uri'leri (None: ui_dist'e bakılır). compact: sabit notlar açıklamaya taşınır.
+    language: açıklama dili ([mcp] description_language; None = i18n ayarı)."""
     ui = frozenset(ui_views()) if ui is None else ui
+    lang = language or i18n.description_language()
     out = []
     for schema in [t.schema() for t in registry.visible() if t.name not in EXCLUDED] + [w.schema() for w in writes]:
         fn = schema["function"]
         view = UI_VIEWS.get(fn["name"])
         meta = {"ui": {"resourceUri": ui_uri(view)}} if view and ui_uri(view) in ui else None
-        desc = compact_description(fn["name"], fn["description"]) if verbosity == "compact" else fn["description"]
-        out.append(McpTool(name=fn["name"], description=desc, input_schema=fn["parameters"], meta=meta))
+        desc, params = translate(fn["name"], fn["description"], fn["parameters"], lang)
+        if verbosity == "compact":
+            desc = compact_description(fn["name"], desc, lang)
+        out.append(McpTool(name=fn["name"], description=desc, input_schema=params, meta=meta))
     return out
+
+
+def sync_tool(lang: str) -> McpTool:
+    if lang != "en":
+        return SYNC_TOOL
+    return SYNC_TOOL.model_copy(update={"description": TOOL_EN["sync"]})
 
 
 def _result(body: dict[str, Any], *, tool: str | None = None, verbosity: str = "full") -> CallToolResult:
@@ -212,7 +225,8 @@ def build_server(tool_ctx: ToolContext, registry: Registry | None = None,
     tool_ctx.client = "mcp"
     write_by_name = {w.name: w for w in writes}
     views = ui_views()
-    tools = mcp_tools(registry, writes, frozenset(views), verbosity) + ([SYNC_TOOL] if syncer else [])
+    lang = i18n.description_language()
+    tools = mcp_tools(registry, writes, frozenset(views), verbosity, lang) + ([sync_tool(lang)] if syncer else [])
     tool_ctx.feature_tools = tools   # list_features yalnızca burada çağrılabilenleri gösterir
     resources = [Resource(name=uri.removeprefix(UI_PREFIX), title=UI_TITLES.get(uri.removeprefix(UI_PREFIX)[:-5]),
                           uri=uri, mime_type=APP_MIME_TYPE) for uri in views]
@@ -261,7 +275,8 @@ def build_server(tool_ctx: ToolContext, registry: Registry | None = None,
         # CSP alanı boş: görünüm dışarıya bağlanmaz, veri yalnızca tool çağrısıyla gelir.
         return ReadResourceResult(contents=[TextResourceContents(uri=params.uri, mime_type=APP_MIME_TYPE, text=html)])
 
-    server = Server(NAME, instructions=INSTRUCTIONS, on_list_tools=list_tools, on_call_tool=call_tool,
+    server = Server(NAME, instructions=INSTRUCTIONS_EN if lang == "en" else INSTRUCTIONS,
+                    on_list_tools=list_tools, on_call_tool=call_tool,
                     on_list_resources=list_resources, on_read_resource=read_resource)
     if views:
         server.extensions[EXTENSION_ID] = {}  # MCP Apps desteğini capabilities.extensions'ta bildir
