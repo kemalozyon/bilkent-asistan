@@ -383,26 +383,27 @@ class Store:
 
     # -- dosya içerikleri (0013) ---------------------------------------------
 
-    def file_text_fingerprints(self, item_ids: Iterable[int]) -> dict[int, tuple[str, str]]:
-        """item_id → (parmak izi, durum)."""
+    def file_text_fingerprints(self, item_ids: Iterable[int]) -> dict[int, tuple[str, str, str | None]]:
+        """item_id → (parmak izi, durum, yöntem)."""
         ids = list(item_ids)
-        out: dict[int, tuple[str, str]] = {}
+        out: dict[int, tuple[str, str, str | None]] = {}
         for i in range(0, len(ids), 500):
             chunk = ids[i:i + 500]
             rows = self.conn.execute(
-                f"SELECT item_id, fingerprint, status FROM file_texts "
+                f"SELECT item_id, fingerprint, status, method FROM file_texts "
                 f"WHERE item_id IN ({','.join('?' * len(chunk))})", chunk)
-            out.update({int(r["item_id"]): (str(r["fingerprint"]), str(r["status"])) for r in rows})
+            out.update({int(r["item_id"]): (str(r["fingerprint"]), str(r["status"]), r["method"]) for r in rows})
         return out
 
-    def set_file_text(self, item_id: int, fingerprint: str, status: str, text: str | None, now: str) -> None:
+    def set_file_text(self, item_id: int, fingerprint: str, status: str, text: str | None, now: str,
+                      method: str | None = None) -> None:
         self.conn.execute(
-            """INSERT INTO file_texts(item_id, fingerprint, status, text, folded, extracted_at)
-               VALUES (?, ?, ?, ?, ?, ?)
+            """INSERT INTO file_texts(item_id, fingerprint, status, text, folded, extracted_at, method)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(item_id) DO UPDATE SET fingerprint = excluded.fingerprint,
                    status = excluded.status, text = excluded.text, folded = excluded.folded,
-                   extracted_at = excluded.extracted_at""",
-            (item_id, fingerprint, status, text, fold(text) if text else None, now))
+                   extracted_at = excluded.extracted_at, method = excluded.method""",
+            (item_id, fingerprint, status, text, fold(text) if text else None, now, method))
 
     def mention_lines(self, item_id: int) -> set[str]:
         rows = self.conn.execute(

@@ -1,5 +1,9 @@
 """Dosyadan düz metin (ağ yok, yeni bağımlılık yok).
 
+Taranmış (yalnızca resim) PDF'ler için OCR isteğe bağlıdır (madde 15): `bilkent-asistan[ocr]` ek paketi
+(pytesseract + pypdfium2) ve sistemde Tesseract varsa metin katmanı boş PDF'ler OCR ile okunur; yoksa
+varsayılan kurulum değişmez.
+
 PDF pypdf ile; DOCX/XLSX/PPTX zip içindeki XML'den stdlib ile okunur. Satır yapısı korunur:
 tablo satırları (XLSX) hücreler tab ile ayrılarak tek satır olur ki "öğrenci no → lab, sıra"
 gibi bilgiler aynı satırda kalsın. Metin dış içeriktir; burada yalnızca biçim atılır.
@@ -140,6 +144,53 @@ def _csv(path: Path) -> str:
     except csv.Error:
         dialect = csv.excel
     return "\n".join("\t".join(c.strip() for c in row) for row in csv.reader(io.StringIO(raw), dialect))
+
+
+OCR_MAX_PAGES = 30        # taranmış PDF'de OCR yapılan en çok sayfa
+OCR_DPI_SCALE = 2.0       # pypdfium2 render ölçeği (≈144 dpi)
+OCR_LANGS = ("eng", "tur")
+MIN_TEXT = 20             # bundan kısa metin "yok" sayılır (moodle_index ile aynı)
+
+
+def ocr_available() -> bool:
+    """OCR eki (pytesseract, pypdfium2) kurulu ve Tesseract çalışıyor mu."""
+    try:
+        import pypdfium2  # noqa: F401
+        import pytesseract
+
+        pytesseract.get_tesseract_version()
+    except Exception:  # noqa: BLE001 — ek yok ya da tesseract bulunamadı
+        return False
+    return True
+
+
+def _ocr_pdf(path: Path) -> str:
+    import pypdfium2
+    import pytesseract
+
+    langs = "+".join(lang for lang in OCR_LANGS if lang in pytesseract.get_languages(config="")) or "eng"
+    pdf = pypdfium2.PdfDocument(str(path))
+    try:
+        out = []
+        for i in range(min(len(pdf), OCR_MAX_PAGES)):
+            image = pdf[i].render(scale=OCR_DPI_SCALE).to_pil()
+            out.append(pytesseract.image_to_string(image, lang=langs))
+        return "\n".join(out)
+    finally:
+        pdf.close()
+
+
+def extract_text(path: Path, *, ocr: bool = True) -> tuple[str, str | None]:
+    """(metin, yöntem): yöntem None (metin katmanı), 'ocr' ya da 'ocr_empty' (OCR denendi, metin yok)."""
+    text = raw_text(path)
+    if path.suffix.lower() != ".pdf" or len(text) >= MIN_TEXT or not ocr or not ocr_available():
+        return text, None
+    try:
+        scanned = tidy(_ocr_pdf(path))
+    except Exception as exc:  # noqa: BLE001 — OCR hatası metin katmanının sonucunu bozmasın
+        logging.getLogger(__name__).info("OCR yapılamadı: %s", type(exc).__name__)
+        return text, None
+    return (scanned, "ocr") if len(scanned) >= MIN_TEXT else (text, "ocr_empty")
 
 
 def raw_text(path: Path) -> str:

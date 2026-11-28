@@ -40,6 +40,11 @@ app = [
     "fastapi>=0.162.5",
     "uvicorn>=0.54.0",
 ]
+# Taranmış PDF'ler için OCR (madde 15); sistemde Tesseract da gerekir. Varsayılan kurulumda yok.
+ocr = [
+    "pytesseract>=0.3.10",
+    "pypdfium2>=4.30",
+]
 
 [dependency-groups]
 dev = [

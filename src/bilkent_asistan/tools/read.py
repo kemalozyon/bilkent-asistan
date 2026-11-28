@@ -410,8 +410,12 @@ def sync_status(ctx: ToolContext, args: NoArgs) -> dict[str, Any]:
                         "baseline": bool(r["baseline"]),
                         "error_codes": r["error"]}
     idx = read.file_index_state(ctx.store.conn)
+    from bilkent_asistan.extract import ocr_available
+
     return _envelope(ctx, now, last_runs=last,
-                     file_index={"indexed": idx.indexed, "unreadable": idx.unreadable, "pending": idx.pending},
+                     file_index={"indexed": idx.indexed, "unreadable": idx.unreadable, "pending": idx.pending,
+                                 "unreadable_files": read.unreadable_files(ctx.store.conn),
+                                 "ocr_available": ocr_available()},
                      course_sources=read.course_sources(ctx.store.conn))
 
 
@@ -582,7 +586,9 @@ TOOLS = (
         name="sync_status",
         description=("Her veri kaynağının (Moodle, STARS) son sync zamanı, başarılı olup olmadığı, "
                      "hata kodları ve verinin eski olup olmadığı. course_sources: her ders hangi kaynakta "
-                     "(moodle/stars/schedule) ve neden (ör. Moodle sayfası yok, 0 kredi). 'Veri güncel mi' için."),
+                     "(moodle/stars/schedule) ve neden (ör. Moodle sayfası yok, 0 kredi). file_index: indekslenen/"
+                     "okunamayan/bekleyen dosya sayıları, unreadable_files (ad, ders, reason: image_only | no_text | "
+                     "unsupported | too_large | error) ve ocr_available. 'Veri güncel mi' için."),
         params=NoArgs, handler=sync_status, level=Level.READ,
     ),
 )

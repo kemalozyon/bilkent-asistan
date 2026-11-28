@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from bilkent_asistan.connectors.moodle import MoodleAPIError, MoodleClient, MoodleError
-from bilkent_asistan.extract import SUPPORTED, ExtractFailure, raw_text
+from bilkent_asistan.extract import SUPPORTED, ExtractFailure, extract_text, ocr_available
 from bilkent_asistan.store.repo import Store
 from bilkent_asistan.text import fold
 
@@ -165,10 +165,14 @@ def index_files(client: MoodleClient, store: Store, targets: list[FileTarget], n
         store.set_meta(SINCE_META, now)
     known = store.file_text_fingerprints(ids.values())
 
+    ocr = ocr_available()
+
     def needed(t: FileTarget) -> bool:
         prev = known.get(ids[t.external_id])
         if prev is None or prev[0] != t.fingerprint:
             return True
+        if prev[1] == "no_text" and t.suffix == ".pdf" and ocr and prev[2] is None:
+            return True   # OCR eki sonradan kuruldu: taranmış PDF bir kez OCR ile denenir
         return prev[1] == "unsupported" and t.suffix in SUPPORTED   # yeni sürüm bu türü okuyabiliyor
 
     todo = [t for t in targets if t.external_id in ids and needed(t)]
@@ -207,7 +211,8 @@ def index_files(client: MoodleClient, store: Store, targets: list[FileTarget], n
                 continue
             budget_bytes -= n
             try:
-                text = _clip(raw_text(dest))
+                extracted, method = extract_text(dest, ocr=ocr)
+                text = _clip(extracted)
             except ExtractFailure:
                 store.set_file_text(item_id, t.fingerprint, "error", None, now)
                 continue
@@ -217,7 +222,7 @@ def index_files(client: MoodleClient, store: Store, targets: list[FileTarget], n
             finally:
                 dest.unlink(missing_ok=True)
             status = "ok" if len(text) >= MIN_TEXT else "no_text"
-            store.set_file_text(item_id, t.fingerprint, status, text if status == "ok" else None, now)
+            store.set_file_text(item_id, t.fingerprint, status, text if status == "ok" else None, now, method)
             stats.indexed += 1
             # Backlog (indeks başlamadan önce görülmüş, hiç okunmamış dosya) bildirim üretmez.
             first_seen, item_baseline = store.item_first_seen(item_id)

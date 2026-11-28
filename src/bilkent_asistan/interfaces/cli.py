@@ -2398,6 +2398,10 @@ def doctor(
     store = _secret_store()
     secure = store.is_secure()
     typer.echo(f"  {OK if secure else FAIL} keychain: {store.backend_name()}")
+    from bilkent_asistan.extract import ocr_available
+
+    typer.echo(f"  {OK if ocr_available() else '-'} OCR (isteğe bağlı, taranmış PDF): "
+               + ("kurulu" if ocr_available() else "kurulu değil — `pip install 'bilkent-asistan[ocr]'` ve Tesseract"))
     failures += 0 if secure else 1
 
     typer.echo("Model")

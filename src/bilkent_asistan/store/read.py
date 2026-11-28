@@ -571,6 +571,28 @@ class FileIndexState:
     pending: int       # son sync'te sıraya kalan ya da indirilemeyen
 
 
+UNREADABLE_LIMIT = 50
+
+
+def unreadable_files(conn: sqlite3.Connection, limit: int = UNREADABLE_LIMIT) -> list[dict[str, Any]]:
+    """İçi okunamayan dosyalar ve nedeni (madde 15): image_only (metin katmanı boş PDF; OCR eki yoksa ya da
+    OCR da okuyamadıysa), no_text, unsupported, too_large, error."""
+    out = []
+    for r in conn.execute(
+            """SELECT i.id, i.title, c.code AS course_code, c.name AS course_name, ft.status, ft.method
+               FROM file_texts ft JOIN items i ON i.id = ft.item_id LEFT JOIN courses c ON c.id = i.course_id
+               WHERE i.removed_at IS NULL AND ft.status != 'ok' ORDER BY c.code, i.title LIMIT ?""", (limit,)):
+        reason = r["status"]
+        if reason == "no_text" and (r["title"] or "").lower().endswith(".pdf"):
+            reason = "image_only"
+        entry: dict[str, Any] = {"id": int(r["id"]), "untrusted_name": r["title"],
+                                 "course": r["course_code"] or r["course_name"], "reason": reason}
+        if r["method"] == "ocr_empty":
+            entry["ocr_tried"] = True
+        out.append(entry)
+    return out
+
+
 def file_index_state(conn: sqlite3.Connection) -> FileIndexState:
     rows = dict(conn.execute(
         """SELECT ft.status = 'ok', COUNT(*) FROM file_texts ft JOIN items i ON i.id = ft.item_id
