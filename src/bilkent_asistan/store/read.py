@@ -143,12 +143,20 @@ class Updates:
     unknown_date: int = 0
 
 
+NOT_ADDED_MODULES = ("section",)   # bölüm başlıkları "eklenen" sayılmaz; içlerine gelen içerik kendisi listelenir
+
+
 def course_updates(conn: sqlite3.Connection, since: str, now: str,
                    course_id: int | None = None, limit: int = UPDATES_LIMIT,
-                   kinds: tuple[str, ...] | None = None) -> Updates:
-    """[since, now] aralığında derse eklenen aktif kayıtlar, en yeni önce. `kinds` ile süzülebilir."""
+                   kinds: tuple[str, ...] | None = None,
+                   exclude_modules: tuple[str, ...] = NOT_ADDED_MODULES) -> Updates:
+    """[since, now] aralığında derse eklenen aktif kayıtlar, en yeni önce. `kinds` ile süzülebilir; bölüm başlıkları
+    (module='section') varsayılan olarak hariç (madde 18)."""
     where = ["i.removed_at IS NULL"]
     args: list[object] = []
+    if exclude_modules:
+        where.append(f"AND COALESCE(i.module, '') NOT IN ({','.join('?' * len(exclude_modules))})")
+        args.extend(exclude_modules)
     if course_id is not None:
         where.append("AND i.course_id = ?")
         args.append(course_id)

@@ -34,6 +34,7 @@ ve duyuru/quiz için Moodle 5.1 kaynağına (MOODLE_501_STABLE) göre yazıldı.
 from __future__ import annotations
 
 import html
+import json
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
@@ -71,6 +72,7 @@ from bilkent_asistan.text import html_to_text
 from bilkent_asistan.timeutil import epoch_to_iso, from_iso, to_iso
 
 SOURCE = "moodle"
+SYNCED_MODULES_META = "moodle_synced_modules"   # şimdiye dek senkronize edilmiş modül türleri (madde 18)
 PAUSE_SECONDS = 0.3
 STATUS_LOOKBACK = timedelta(days=14)
 DISCUSSIONS_PER_PAGE = 100
@@ -321,6 +323,8 @@ class Applier:
         self.course_map: dict[int, int] = {}       # moodle course id → course_id
         self.course_label: dict[int, str] = {}     # course_id → kısa ad
         self.new_course: set[int] = set()
+        self.synced_modules: set[str] | None = None   # depodaki/meta'daki bilinen modül türleri (tembel)
+        self.new_modules: set[str] = set()            # bu sync'te ilk kez görülen türler: baseline
         self.counts: Counter[str] = Counter()
         self.file_targets: list[FileTarget] = []
         # Gövdesi yeni gelen/değişen kayıtlar (bölüm özeti, label, duyuru…): kişisel eşleşme için.
@@ -329,8 +333,26 @@ class Applier:
         # (yoksa mevcut kurulumda her bölüm "yeni" diye değişiklik listesine düşer).
         self.sections_baseline = store.get_meta(SINCE_META) is None
 
+    def _module_is_new(self, module: str | None) -> bool:
+        """Bu modül türü (ör. 'section') ilk kez senkronize ediliyor mu (madde 18): öyleyse o türün kayıtları
+        baseline'dır, "yeni eklendi" olayı üretmez. Bilinen türler meta'da; meta yoksa depodaki türlerden kurulur."""
+        if not module:
+            return False
+        if self.synced_modules is None:
+            raw = self.store.get_meta(SYNCED_MODULES_META)
+            if raw:
+                self.synced_modules = set(json.loads(raw))
+            else:
+                self.synced_modules = {r[0] for r in self.store.conn.execute(
+                    "SELECT DISTINCT module FROM items WHERE source = ? AND module IS NOT NULL", (SOURCE,))}
+        if module in self.synced_modules:
+            return False
+        self.new_modules.add(module)
+        return True
+
     def _upsert(self, rec: ItemRecord, *, baseline: bool = False) -> None:
-        baseline = baseline or self.baseline_source or (rec.course_id in self.new_course)
+        baseline = (baseline or self.baseline_source or (rec.course_id in self.new_course)
+                    or rec.module in self.new_modules or self._module_is_new(rec.module))
         outcome = self.store.upsert_item(rec, self.now, baseline=baseline)
         self.counts[outcome] += 1
         if not baseline and rec.body and outcome in ("new", "updated", "restored"):
@@ -378,6 +400,9 @@ class Applier:
                 self._apply_people(self.course_map[mid], summary, f.rosters.get(mid, []))
         if f.groups is not None:
             self._apply_groups(f.groups)
+        if self.synced_modules is not None or self.new_modules:
+            known = (self.synced_modules or set()) | self.new_modules
+            self.store.set_meta(SYNCED_MODULES_META, json.dumps(sorted(known)))
 
     # -- notlar ------------------------------------------------------------------
 
