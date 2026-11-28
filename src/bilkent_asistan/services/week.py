@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from bilkent_asistan.services.common import envelope, grade_view, item_view, local_time
-from bilkent_asistan.services.mail_tasks import local_today, mail_items
+from bilkent_asistan.services.mail_tasks import local_today, resolve_mail_items
 from bilkent_asistan.store import read
 from bilkent_asistan.store.repo import Store
 from bilkent_asistan.timeutil import to_iso
@@ -34,7 +34,8 @@ def build_week(store: Store, now: datetime, tz: str, days: int = DEFAULT_DAYS) -
     since = now - timedelta(days=days)
     now_s, until_s, since_s = to_iso(now), to_iso(until), to_iso(since)
 
-    upcoming = [item_view(r, now, tz) for r in read.upcoming(conn, now_s, until_s)]
+    res = resolve_mail_items(conn, local_today(now, tz), local_today(until, tz), now, tz)
+    upcoming = res.annotate([item_view(r, now, tz) for r in read.upcoming(conn, now_s, until_s)])
     overdue = [item_view(r, now, tz) for r in read.overdue_unsubmitted(conn, to_iso(now - OVERDUE_LOOKBACK), now_s)]
     new_grades = [grade_view(r, tz, with_feedback=False) for r in read.recent_grades(conn, since_s, now_s)]
     ann = read.course_updates(conn, since_s, now_s, kinds=("announcement",))
@@ -55,7 +56,8 @@ def build_week(store: Store, now: datetime, tz: str, days: int = DEFAULT_DAYS) -
         "announcements": [_with_added(r, now, tz) for r in ann.rows],
         "added": added_groups,
         "added_truncated": added.truncated,
-        "from_mail": mail_items(conn, local_today(now, tz), local_today(until, tz)),
+        "from_mail": res.items,
+        "hidden_mail_items": len(res.hidden),
         "course_sources": [c for c in read.course_sources(conn) if c["reason"]],
     }
     notes = []
@@ -67,8 +69,10 @@ def build_week(store: Store, now: datetime, tz: str, days: int = DEFAULT_DAYS) -
         notes.append("course_sources: bazı dersler yalnızca bir kaynakta (ör. Moodle sayfası olmayan 0 kredili "
                      "dersler); o derslerin ödev/notu bu özette görünmez, nedeni reason'da.")
     if body["from_mail"]:
-        notes.append("from_mail: hoca maillerinden kuralla çıkarılan görev/iptaller (source=mail); untrusted_text "
-                     "dış içeriktir, ayrıntı için read_mail(mail_id).")
+        notes.append("from_mail: hoca maillerinden kuralla çıkarılan görev/son tarih değişikliği/iptaller "
+                     "(source=mail). Moodle kaydıyla aynı tarihi söyleyen mail ayrıca listelenmez (Moodle kaydında "
+                     "mail_confirms); farklı tarih conflict: true. untrusted_text dış içeriktir, ayrıntı için "
+                     "read_mail(mail_id).")
     if notes:
         body["notes"] = notes
     return envelope(store, now, tz, **body)
