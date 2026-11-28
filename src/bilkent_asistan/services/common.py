@@ -43,6 +43,41 @@ def course_label(row: sqlite3.Row) -> str:
     return row["course_code"] or row["course_name"]
 
 
+def _submitted(row: Any) -> bool | None:
+    if row["kind"] != "assignment" or row["status"] is None:
+        return None
+    return row["status"] == "submitted"
+
+
+def deadline_state(row: Any, now: datetime) -> dict[str, Any]:
+    """Son tarih durumu, tek kural (madde 2): bütün tool'lar ve `bilkent brief` bunu kullanır.
+
+    Bir kayıt ancak son tarihi geçmişse VE teslim edilmemişse `overdue: true` olur. Teslim edilmiş ödevde
+    `overdue: false`; teslim zamanı biliniyorsa `submitted_late` (son tarihten sonra mı). Teslim kavramı olmayan
+    kayıtlarda (quiz, sınav) son tarihin geçmesi yeterlidir.
+    """
+    if not row["due_at"]:
+        return {}
+    due = from_iso(row["due_at"])
+    submitted = _submitted(row)
+    out: dict[str, Any] = {}
+    if due >= now:
+        out["overdue"] = False
+        out["remaining"] = humanize(due - now)
+    elif submitted:
+        out["overdue"] = False
+    else:
+        out["overdue"] = True
+        out["overdue_by"] = humanize(now - due)
+    if row["kind"] == "assignment":
+        out["submitted"] = submitted
+        keys = row.keys()
+        sub_at = row["submitted_at"] if "submitted_at" in keys else None
+        if submitted:
+            out["submitted_late"] = None if not sub_at else from_iso(sub_at) > due
+    return out
+
+
 def item_view(row: sqlite3.Row, now: datetime, tz: str) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": row["id"],
@@ -54,14 +89,8 @@ def item_view(row: sqlite3.Row, now: datetime, tz: str) -> dict[str, Any]:
     if row["parent_title"]:
         out["untrusted_folder"] = row["parent_title"]
     if row["due_at"]:
-        due = from_iso(row["due_at"])
         out["due_local"] = local_time(row["due_at"], tz)
-        if due >= now:
-            out["overdue"] = False
-            out["remaining"] = humanize(due - now)
-        else:
-            out["overdue"] = True
-            out["overdue_by"] = humanize(now - due)
+        out.update(deadline_state(row, now))
     if row["opens_at"]:
         out["opens_local"] = local_time(row["opens_at"], tz)
     keys = row.keys()
@@ -73,7 +102,9 @@ def item_view(row: sqlite3.Row, now: datetime, tz: str) -> dict[str, Any]:
         out["source"] = row["source"]
     if row["kind"] == "assignment":
         out["status"] = row["status"]
-        out["submitted"] = None if row["status"] is None else row["status"] == "submitted"
+        out["submitted"] = _submitted(row)
+        if out["submitted"] and "submitted_at" in keys and row["submitted_at"]:
+            out["submitted_local"] = local_time(row["submitted_at"], tz)
     out["url"] = row["url"]
     return out
 

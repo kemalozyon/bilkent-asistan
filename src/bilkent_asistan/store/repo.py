@@ -50,6 +50,8 @@ class ItemRecord:
     source_created_at: str | None = None
     location: str | None = None   # sınav derslikleri (STARS)
     ends_at: str | None = None    # sınav bloğunun bitişi (STARS)
+    # Moodle teslim zamanı; None = bu sync'te bilinmiyor, depodaki değer korunur (hash'e girmez).
+    submitted_at: str | None = None
 
 
 def _hash(rec: ItemRecord, status: str | None) -> str:
@@ -314,12 +316,12 @@ class Store:
             cur = self.conn.execute(
                 """INSERT INTO items(source, external_id, kind, module, course_id, parent_id, title,
                        due_at, opens_at, body, url, status, content_hash, source_created_at,
-                       first_seen, last_seen, baseline, location, ends_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       first_seen, last_seen, baseline, location, ends_at, submitted_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (rec.source, rec.external_id, rec.kind, rec.module, rec.course_id, parent_id,
                  rec.title, rec.due_at, rec.opens_at, rec.body, rec.url, rec.status,
                  _hash(rec, rec.status), rec.source_created_at, now, now, int(baseline),
-                 rec.location, rec.ends_at),
+                 rec.location, rec.ends_at, rec.submitted_at),
             )
             if not baseline:
                 self.record_change(now, source=rec.source, entity="item", entity_id=int(cur.lastrowid),
@@ -332,11 +334,12 @@ class Store:
         self.conn.execute(
             """UPDATE items SET kind = ?, module = ?, course_id = ?, parent_id = ?, title = ?,
                    due_at = ?, opens_at = ?, body = ?, url = ?, status = ?, content_hash = ?,
-                   source_created_at = ?, last_seen = ?, removed_at = NULL, location = ?, ends_at = ?
+                   source_created_at = ?, last_seen = ?, removed_at = NULL, location = ?, ends_at = ?,
+                   submitted_at = COALESCE(?, submitted_at)
                WHERE id = ?""",
             (rec.kind, rec.module, rec.course_id, parent_id, rec.title, rec.due_at, rec.opens_at,
              rec.body, rec.url, status, new_hash, rec.source_created_at, now, rec.location, rec.ends_at,
-             old["id"]),
+             rec.submitted_at, old["id"]),
         )
         if old["removed_at"] is not None:
             if not baseline:

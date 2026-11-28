@@ -11,7 +11,7 @@ from typing import Any
 
 from bilkent_asistan.connectors.moodle_files import DownloadResult
 from bilkent_asistan.connectors.moodle_submit import SubmissionPlan, SubmitOutcome
-from bilkent_asistan.services.common import humanize, local_time
+from bilkent_asistan.services.common import deadline_state, humanize, local_time
 from bilkent_asistan.timeutil import to_iso
 
 _OUTCOME_NOTE = {
@@ -45,15 +45,13 @@ def download_view(r: DownloadResult) -> dict[str, Any]:
     }
 
 
-def _due(epoch: int | None, now: datetime, tz: str) -> dict[str, Any]:
+def _due(epoch: int | None, now: datetime, tz: str, status: str | None = None) -> dict[str, Any]:
     if not epoch:
         return {"due_local": None}
     due = datetime.fromtimestamp(epoch, UTC)
+    state = deadline_state({"kind": "assignment", "due_at": to_iso(due), "status": status}, now)
     out: dict[str, Any] = {"due_local": local_time(to_iso(due), tz)}
-    if due >= now:
-        out["remaining"] = humanize(due - now)
-    else:
-        out["overdue_by"] = humanize(now - due)
+    out.update({k: v for k, v in state.items() if k in ("remaining", "overdue_by")})
     return out
 
 
@@ -61,7 +59,7 @@ def plan_view(plan: SubmissionPlan, now: datetime, tz: str) -> dict[str, Any]:
     return {
         "course": plan.course,
         "untrusted_title": plan.title,
-        **_due(plan.due_epoch, now, tz),
+        **_due(plan.due_epoch, now, tz, plan.status),
         "status": plan.status,
         "new_files": [{"path": str(f.path), "size": human_size(f.size), "sha256": f.sha256}
                       for f in plan.new_files],
@@ -81,7 +79,7 @@ def outcome_view(plan: SubmissionPlan, out: SubmitOutcome, now: datetime, tz: st
         "moodle_status": out.status,
         "course": plan.course,
         "untrusted_title": plan.title,
-        **_due(plan.due_epoch, now, tz),
+        **_due(plan.due_epoch, now, tz, plan.status),
         "files_on_moodle": [{"untrusted_filename": n, "size": human_size(s)} for n, s in out.files],
         "kept": out.kept,
         "replaced": out.replaced,

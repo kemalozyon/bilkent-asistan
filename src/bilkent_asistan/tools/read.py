@@ -362,7 +362,9 @@ TOOLS = (
     Tool(
         name="list_upcoming",
         description=("Son tarihi yaklaşan ödev ve quizleri listeler (şu andan itibaren `days` gün). "
-                     "Her kayıtta yerel saatle son tarih, kalan süre ve teslim durumu vardır. mail_items: hoca "
+                     "Her kayıtta yerel saatle son tarih, kalan süre ve teslim durumu vardır. overdue yalnızca son "
+                     "tarih geçmiş VE teslim edilmemişse true'dur; teslim edilmiş ödevde submitted_late (teslim "
+                     "son tarihten sonra mı; zaman bilinmiyorsa null) vardır. mail_items: hoca "
                      "maillerinden (AIRS/CLSMAIL) çıkarılan görevler (kind=task, ör. 'bir sonraki derse laptop "
                      "getir') ve ders/lab iptalleri (kind=cancellation), source=mail; göreli tarihler ders "
                      "programından çözülür (resolved_from)."),

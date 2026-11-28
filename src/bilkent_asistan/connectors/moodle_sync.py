@@ -95,6 +95,7 @@ class Fetched:
     contents: dict[int, list[Any] | None] = field(default_factory=dict)
     assignments: Mapping[str, Any] | None = None
     statuses: dict[int, str | None] = field(default_factory=dict)
+    submitted_times: dict[int, str | None] = field(default_factory=dict)   # ödev id → teslim zamanı (ISO)
     forums: list[Any] | None = None
     # forum id → (tartışmalar ya da None, liste tam mı)
     discussions: dict[int, tuple[list[Any] | None, bool]] = field(default_factory=dict)
@@ -168,6 +169,7 @@ class MoodleFetcher:
         for aid in self._status_targets(out.assignments):
             st = self._call("mod_assign_get_submission_status", f"[{aid}]", assignid=aid)
             out.statuses[aid] = _submission_status(st)
+            out.submitted_times[aid] = _submission_time(st)
 
         data = self._call("mod_forum_get_forums_by_courses", courseids=course_ids)
         out.forums = data if isinstance(data, list) else None
@@ -229,14 +231,34 @@ def _iter_assignments(data: Mapping[str, Any] | None):
                     yield a
 
 
-def _submission_status(data: Any) -> str | None:
+def _submission(data: Any) -> Mapping[str, Any] | None:
+    """Bireysel teslim; yoksa ya da teslim edilmemişse grup teslimi (takım ödevleri teamsubmission'dadır)."""
     if not isinstance(data, Mapping):
         return None
     last = data.get("lastattempt") or {}
-    sub = last.get("submission") if isinstance(last, Mapping) else None
-    if isinstance(sub, Mapping) and sub.get("status"):
+    if not isinstance(last, Mapping):
+        return None
+    sub = last.get("submission")
+    team = last.get("teamsubmission")
+    if isinstance(team, Mapping) and team.get("status") == "submitted" and (
+            not isinstance(sub, Mapping) or sub.get("status") != "submitted"):
+        return team
+    return sub if isinstance(sub, Mapping) else (team if isinstance(team, Mapping) else None)
+
+
+def _submission_status(data: Any) -> str | None:
+    sub = _submission(data)
+    if sub is not None and sub.get("status"):
         return str(sub["status"])  # new | draft | submitted | reopened
     return None
+
+
+def _submission_time(data: Any) -> str | None:
+    """Teslim edilmiş ödevde submission.timemodified (son değişiklik = teslim anı)."""
+    sub = _submission(data)
+    if sub is None or sub.get("status") != "submitted":
+        return None
+    return epoch_to_iso(sub.get("timemodified"))
 
 
 def _grade_items(data: Any) -> list[Any] | None:
@@ -340,7 +362,7 @@ class Applier:
             if sections is not None:
                 self._apply_contents(self.course_map[mid], sections)
         if f.assignments is not None:
-            self._apply_assignments(f.assignments, f.statuses)
+            self._apply_assignments(f.assignments, f.statuses, f.submitted_times)
         if f.quizzes is not None:
             self._apply_quizzes(f.quizzes)
         if f.forums is not None:
@@ -484,7 +506,8 @@ class Applier:
 
     # -- ödevler ----------------------------------------------------------------
 
-    def _apply_assignments(self, data: Mapping[str, Any], statuses: dict[int, str | None]) -> None:
+    def _apply_assignments(self, data: Mapping[str, Any], statuses: dict[int, str | None],
+                           submitted_times: dict[int, str | None] | None = None) -> None:
         seen: set[str] = set()
         for a in _iter_assignments(data):
             course_id = self.course_map.get(int(a.get("course") or 0))
@@ -500,6 +523,7 @@ class Applier:
                 body=_text(a.get("intro")) or None,
                 url=f"{self.base}/mod/assign/view.php?id={a.get('cmid')}" if a.get("cmid") else None,
                 status=statuses.get(aid),
+                submitted_at=(submitted_times or {}).get(aid),
             ))
             seen.add(ext)
         for course_id in self.course_map.values():

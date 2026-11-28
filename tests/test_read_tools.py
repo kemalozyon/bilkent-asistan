@@ -146,9 +146,12 @@ def test_get_item_folder_lists_files(store):
 
 
 def test_get_item_overdue_and_submitted(store):
+    # Teslim edilmiş ödev son tarihi geçse de gecikmiş sayılmaz (madde 2); teslim edilmemiş olan sayılır.
     it = call(store, "get_item", id=item_id(store, "assign:57"))["item"]
-    assert it["overdue"] is True and it["overdue_by"] == "5 gün 1 saat"
-    assert it["submitted"] is True
+    assert it["overdue"] is False and "overdue_by" not in it
+    assert it["submitted"] is True and it["submitted_late"] is None   # teslim zamanı fake'te yok
+    old = call(store, "get_item", id=item_id(store, "assign:56"))["item"]
+    assert old["overdue"] is True and old["overdue_by"] == "30 gün 1 saat"
 
 
 def test_get_item_long_body_truncated():

@@ -101,7 +101,7 @@ def freshness(conn: sqlite3.Connection, source: str) -> Freshness:
 
 
 _ITEM_COLUMNS = """
-    i.id, i.source, i.kind, i.module, i.title, i.due_at, i.opens_at, i.url, i.status,
+    i.id, i.source, i.kind, i.module, i.title, i.due_at, i.opens_at, i.url, i.status, i.submitted_at,
     i.source_created_at, i.first_seen, i.baseline, i.removed_at, i.course_id, i.location, i.ends_at,
     c.code AS course_code, c.name AS course_name, p.title AS parent_title
 """

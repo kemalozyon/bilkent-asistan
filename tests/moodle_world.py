@@ -95,6 +95,8 @@ class World:
     contents: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
     assignments: list[dict[str, Any]] = field(default_factory=list)
     statuses: dict[int, str] = field(default_factory=dict)
+    # ödev id → teslimin Moodle'daki zamanı (submission.timemodified, epoch)
+    submission_times: dict[int, int] = field(default_factory=dict)
     forums: list[dict[str, Any]] = field(default_factory=list)
     discussions: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
     quizzes: list[dict[str, Any]] = field(default_factory=list)
@@ -143,7 +145,8 @@ class World:
         def status(form):
             aid = int(form["assignid"])
             return {"lastattempt": {"submission": {"id": 1, "assignment": aid,
-                                                   "status": self.statuses.get(aid, "new")},
+                                                   "status": self.statuses.get(aid, "new"),
+                                                   "timemodified": self.submission_times.get(aid, 0)},
                                     "graded": False, "gradingstatus": "notgraded"}, "warnings": []}
 
         def forums(form):
