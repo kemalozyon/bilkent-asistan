@@ -413,7 +413,8 @@ TOOLS = (
                      "aralık/değer skoruyla eşleşir) STARS'ınki gizlenir: stars_shadowed (başlıklar) ve "
                      "stars_shadowed_items (shadowed_by: Moodle kaleminin id'si, match_score, match_reasons). "
                      "Emin olunamayan eşleşmeler gizlenmez, match_suggestions'da uyarıyla döner. "
-                     "Değerler kaynağın gösterdiği gibidir."),
+                     "Değerler kaynağın gösterdiği gibidir (grade '4,5', range '0–5'); yanında sayısal grade_value, "
+                     "range_min, range_max."),
         params=RequiredCourseArg, handler=list_grades, level=Level.READ,
     ),
     Tool(

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from bilkent_asistan.grade_match import parse_range, to_number
 from bilkent_asistan.store import read
 from bilkent_asistan.store.repo import Store
 from bilkent_asistan.timeutil import from_iso
@@ -125,6 +126,10 @@ def grade_view(row: sqlite3.Row, tz: str, *, with_course: bool = True,
     out["graded"] = has_grade
     out["grade"] = row["grade_text"] if has_grade else None
     out["range"] = row["range_text"]
+    # Ham metin kaynağın gösterdiği gibi kalır ("4,5", "0–5"); yanında sayısal biçim (madde 11d).
+    out["grade_value"] = (float(row["grade_raw"]) if row["grade_raw"] is not None
+                          else to_number(row["grade_text"])) if has_grade else None
+    out["range_min"], out["range_max"] = parse_range(row["range_text"])
     if has_grade and row["percentage_text"] and row["percentage_text"].strip() != "-":
         out["percentage"] = row["percentage_text"]
     if row["weight_text"] and row["weight_text"].strip() != "-":

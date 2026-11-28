@@ -136,3 +136,18 @@ def test_borderline_match_is_a_suggestion_not_a_shadow():
              "grade_text": "30.00", "range_text": "0–100", "feedback": None}]
     m = match_rows(rows)[1]
     assert not m.shadow and m.moodle_id == 2
+
+
+def test_numeric_fields_next_to_raw_values():
+    """Madde 11d: ham değer kalır, yanında grade_value / range_min / range_max (Moodle ve STARS)."""
+    s, cid = world()
+    d = course_grades(s, read.CourseRef(cid, "COMD 358", "x"), TZ, graded_only=True)
+    by = {i["untrusted_title"]: i for i in d["items"]}
+    mid = by["Midterm"]
+    assert (mid["grade"], mid["grade_value"], mid["range"], mid["range_min"], mid["range_max"]) == \
+        ("21,5", 21.5, "0–30", 0.0, 30.0)
+    hw = by["HW1 - Product Pitch"]
+    assert hw["grade"] == "3.50" and hw["grade_value"] == 3.5 and hw["range_max"] == 5.0
+    r = build_registry().call("list_recent_grades", json.dumps({"days": 30}),
+                              ToolContext(store=s, clock=lambda: NOW, tz=TZ))
+    assert all("grade_value" in g and "range_max" in g for g in r["items"])
