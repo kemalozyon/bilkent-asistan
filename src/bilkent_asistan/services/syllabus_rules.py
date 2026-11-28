@@ -45,7 +45,8 @@ RAW_MAX = 400
 # ayrıştırılır (moodle_syllabus.rules_version). 2: FZ koşul ağacı, puan kuralı ölçüsü (madde 4).
 # 3: modelin boş/belirsiz koşulu kurallı ayrıştırıcının ağacıyla tamamlanır.
 # 4: metin iki okumaya da uyuyorsa ölçü "both" (model tek birini seçmiş olsa da); FZ metni terimli cümleden.
-RULES_VERSION = 4
+# 5: haftalık konulardaki kalem adları ("HW3: Team Mission, …") `aliases` olarak saklanır (madde 9).
+RULES_VERSION = 5
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,8 @@ class RuleSet:
     fz_condition: dict[str, Any] | None = None
     fz_condition_text: str | None = None
     warnings: list[str] = field(default_factory=list)
+    # "homework:3" → "Team Mission, Central Idea and SMART Goals" (haftalık konulardan; not eşleştirmesi için)
+    aliases: dict[str, str] = field(default_factory=dict)
 
     @property
     def empty(self) -> bool:
@@ -129,7 +132,7 @@ class RuleSet:
             "points_rules": [asdict(p) for p in self.points_rules],
             "weeks": self.weeks, "method": self.method, "note": self.note,
             "fz_condition": self.fz_condition, "fz_condition_text": self.fz_condition_text,
-            "warnings": self.warnings,
+            "warnings": self.warnings, "aliases": self.aliases,
         }, ensure_ascii=False, sort_keys=True)
 
     @classmethod
@@ -150,6 +153,8 @@ class RuleSet:
             fz_condition=d.get("fz_condition") if isinstance(d.get("fz_condition"), dict) else None,
             fz_condition_text=d.get("fz_condition_text"),
             warnings=[str(w) for w in d.get("warnings") or []],
+            aliases={str(k): str(v) for k, v in (d.get("aliases") or {}).items()}
+            if isinstance(d.get("aliases"), dict) else {},
         )
 
 
@@ -647,6 +652,40 @@ def eval_condition(node: dict[str, Any] | None, terms: dict[str, str]) -> str:
     return results.pop() if len(results) == 1 else "unknown"
 
 
+# -- kalem adları (madde 9) ------------------------------------------------------------------------------
+
+_ALIAS = re.compile(
+    r"(?i)\b(HW|Homework|Ödev|Odev|Assignment|Lab\s*Quiz|Quiz|LQ)\s*#?\s*(\d{1,2})\s*:\s*(.{3,80}?)"
+    r"(?=\s+(?:In-?class\b|assignments?\b|assigned\b|HW\s*\d|Homework\s*\d|Quiz\s*\d|Lecture\b|Week\b|"
+    r"(?-i:[A-Z]{2,5})\s?\d{3}\b|\d{1,2}\s+\d{2}\.\d{2}\.\d{4})|\s*[.;•·]|\s*$)")
+
+
+def parse_aliases(text: str) -> dict[str, str]:
+    """Haftalık konularda kalemin asıl adı: "HW3: Team Mission, Central Idea and SMART Goals" → homework:3.
+    Not defterindeki "HW3 - In-Class Assignment" ile syllabus bileşeni "Team Mission, …" böyle bağlanır."""
+    from bilkent_asistan.grade_match import kind_of
+
+    flat = re.sub(r"\s+", " ", text or "")
+    out: dict[str, str] = {}
+    for m in _ALIAS.finditer(flat):
+        kind = kind_of(m.group(1)) or ("lab quiz" if m.group(1).upper() == "LQ" else None)
+        name = m.group(3).strip(" -–:")
+        if kind and name and not re.match(r"(?i)^(?:due|deadline|submit)", name):
+            out.setdefault(f"{kind}:{int(m.group(2))}", name)
+    return out
+
+
+def aliases_for(conn: Any, course_id: int) -> dict[str, str]:
+    """Moodle syllabus'ından (kayıtlı kurallar) ve STARS haftalık konularından kalem adları."""
+    m, _ = moodle_rules(conn, course_id)
+    out = dict(m.aliases) if m is not None else {}
+    row = conn.execute("SELECT weekly FROM syllabi WHERE course_id = ?", (course_id,)).fetchone()
+    if row and row["weekly"]:
+        for k, v in parse_aliases(row["weekly"]).items():
+            out.setdefault(k, v)
+    return out
+
+
 # -- giriş noktaları ---------------------------------------------------------------------------------
 
 def parse_rules(text: str) -> RuleSet:
@@ -655,7 +694,7 @@ def parse_rules(text: str) -> RuleSet:
     assessments, note = parse_assessments(clean)
     rs = RuleSet(assessments=assessments, attendance_rules=parse_attendance(clean),
                  points_rules=parse_points(clean), weeks=parse_weeks(clean), method="kural",
-                 note=note).validate()
+                 note=note, aliases=parse_aliases(clean)).validate()
     return with_fz_condition(rs, clean)
 
 
@@ -713,6 +752,7 @@ def model_rules(model: Any, text: str, max_chars: int = 14000) -> RuleSet:
             rs.fz_condition = rule_tree
             rs.warnings = [*rs.warnings, *warnings]
     rs.fz_condition_text = rs.fz_condition_text or _fz_text(body)
+    rs.aliases = parse_aliases(body)
     return rs
 
 

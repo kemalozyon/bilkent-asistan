@@ -691,7 +691,15 @@ def render_grade(g: dict[str, Any]) -> list[str]:
         name = _clean(c["untrusted_name"])
         name = name if len(name) <= 46 else name[:45] + "…"
         idx = f"[{c['index']}]"
-        out.append(f"  {idx:>4} {name:<46} {_num(c['weight']):>4}{count}  {score}{src}")
+        conf = "  ? düşük güven" if c.get("match_confidence") == "low" else ""
+        out.append(f"  {idx:>4} {name:<46} {_num(c['weight']):>4}{count}  {score}{src}{conf}")
+        for m in c.get("matched_items") or []:
+            if not m["graded"]:
+                out.append(f"       ↳ öneri: {_clean(m['untrusted_title'])} (id {m['grade_id']}, henüz notsuz)")
+    if g.get("unmatched_items"):
+        out.append("  Bileşene bağlanmayan notlar: " + ", ".join(
+            f"{_clean(u['untrusted_title'])} (id {u['grade_id']})" for u in g["unmatched_items"])
+            + " — `--map N=ID`")
     if not g["components"]:
         out.append("  ağırlık yok: `bilkent grade DERS --from-moodle` Moodle syllabus'ından okur, "
                    "`--weight AD=YÜZDE` elle girer; STARS syllabus'ı `bilkent stars sync` ile gelir")

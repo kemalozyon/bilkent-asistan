@@ -87,7 +87,7 @@ from bilkent_asistan.harness.llm import (
     ollama_remote_host,
 )
 from bilkent_asistan.harness.providers import PROVIDERS, Provider, get_provider
-from bilkent_asistan.harness.tools import Level, ToolContext
+from bilkent_asistan.harness.tools import Level, ToolContext, ToolError
 from bilkent_asistan.harness.trace import Tracer
 from bilkent_asistan.interfaces.completion import (
     DescribedGroup,
@@ -817,6 +817,12 @@ def grade(
         [], "--set", metavar="N=PUAN",
         help="Elle not gir: N listedeki [n], PUAN 0–100 yüzde; ör. --set 2=72. Otomatik eşleşmenin önüne geçer."),
     clear: list[int] = typer.Option([], "--clear", metavar="N", help="Elle girilen [n] notunu sil."),
+    map_: list[str] = typer.Option(
+        [], "--map", metavar="N=NOT_ID[:ORAN]",
+        help=("Not kalemini bileşene elle bağla: N listedeki [n], NOT_ID `bilkent grades`/list_grades id'si, ORAN "
+              "kalemin bileşendeki payı (0–1, isteğe bağlı); ör. --map 7=13 ya da --map 2=14:0.5. Sync'ten sonra "
+              "da kalır.")),
+    unmap: list[int] = typer.Option([], "--unmap", metavar="NOT_ID", help="NOT_ID kaleminin elle eşleştirmesini sil."),
     from_moodle: bool = typer.Option(
         False, "--from-moodle",
         help="Ağırlıkları Moodle'daki syllabus dosyasından al (indirir; model ayarlıysa model okur)."),
@@ -875,11 +881,47 @@ def grade(
                 if 1 <= idx <= len(comps):
                     store.conn.execute("DELETE FROM manual_scores WHERE course_id = ? AND component_ord = ?",
                                        (ref.id, comps[idx - 1]["ord"]))
+    if map_ or unmap:
+        _apply_mappings(store, ref, map_, unmap, now_s)
     targets = tuple(target) if target else None
     plan = build_grade_plan(store, ref, targets) if targets else build_grade_plan(store, ref)
     _echo_lines(render_grade(plan))
     if not comps:
         raise typer.Exit(1)
+
+
+def _apply_mappings(store: Store, ref: CourseRef, specs: list[str], unmap: list[int], now_s: str) -> None:
+    from bilkent_asistan.tools.grades import mapping_target, save_mapping
+
+    with store.transaction():
+        for spec in specs:
+            n, _, rest = spec.partition("=")
+            gid, _, ratio = rest.partition(":")
+            try:
+                idx, grade_id = int(n), int(gid)
+                fraction = float(ratio.replace(",", ".")) if ratio else None
+            except ValueError:
+                typer.echo(f"{FAIL} --map biçimi N=NOT_ID[:ORAN] olmalı (ör. 7=13 ya da 2=14:0.5): {spec}")
+                raise typer.Exit(1) from None
+            if fraction is not None and not 0 < fraction <= 1:
+                typer.echo(f"{FAIL} ORAN 0'dan büyük, en çok 1 olmalı: {spec}")
+                raise typer.Exit(1)
+            try:
+                comp, grade = mapping_target(store.conn, ref.id, idx, grade_id)
+            except ToolError as exc:
+                typer.echo(f"{FAIL} {exc.message}")
+                raise typer.Exit(1) from None
+            save_mapping(store.conn, ref.id, grade, comp, fraction, now_s)
+            typer.echo(f"{OK} '{grade['title']}' → [{idx}] {comp['label'] or comp['type']}"
+                       + (f" (pay {fraction:g})" if fraction is not None else ""))
+        for grade_id in unmap:
+            grade = store.conn.execute("SELECT source, external_id, title FROM grades WHERE id = ? AND course_id = ?",
+                                       (grade_id, ref.id)).fetchone()
+            if grade is None:
+                typer.echo(f"{FAIL} bu derste {grade_id} id'li not kalemi yok")
+                raise typer.Exit(1)
+            save_mapping(store.conn, ref.id, grade, None, None, now_s)
+            typer.echo(f"{OK} '{grade['title']}' elle eşleştirmesi silindi")
 
 
 def _render_extraction(ex: Extraction, where: str) -> list[str]:

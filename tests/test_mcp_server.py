@@ -76,7 +76,7 @@ async def test_lists_registry_tools_with_same_schema(store, tmp_path):
         fn = t.schema()["function"]
         assert tools[t.name].description == fn["description"]
         assert tools[t.name].input_schema == fn["parameters"]
-    assert {"get_syllabus_text", "save_grade_weights", "set_grade_score"} <= tools.keys()
+    assert {"get_syllabus_text", "save_grade_weights", "set_grade_score", "set_grade_mapping"} <= tools.keys()
     assert not EXCLUDED & tools.keys()
 
 

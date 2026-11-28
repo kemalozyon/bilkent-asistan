@@ -376,25 +376,75 @@ def grade_components(conn: Any, course_id: int) -> tuple[list[dict[str, Any]], s
 
 
 def _match_score(c: dict[str, Any], label: str, cat: str | None, num: int | None, g: Any,
-                 hi: float | None, weight: float) -> float:
-    """Not ↔ bileşen benzerliği: ortak kelime, tür, numara, Moodle puan aralığı = ağırlık."""
-    overlap = len(_tokens(g["title"]) & _tokens(label))
+                 hi: float | None, weight: float, alias: str | None = None, intro: str | None = None
+                 ) -> tuple[float, list[str]]:
+    """Not ↔ bileşen benzerliği ve gerekçesi: ortak kelime, tür, numara, Moodle puan aralığı = ağırlık,
+    syllabus haftalık konularındaki kalem adı (alias) ve ödev açıklaması (intro)."""
+    reasons: list[str] = []
+    lt = _tokens(label)
+    overlap = len(_tokens(g["title"]) & lt)
     score = 1.0 * overlap
+    if overlap:
+        reasons.append(f"başlıkta {overlap} ortak kelime")
+    a_overlap = len(_tokens(alias) & lt) if alias else 0
+    if a_overlap:
+        score += 1.0 * a_overlap
+        reasons.append(f"syllabus haftalık konusunda bu kalemin adı bileşenle {a_overlap} kelime ortak")
+    i_overlap = min(2, len(_tokens(intro) & lt)) if intro else 0
+    if i_overlap:
+        score += 0.5 * i_overlap
+        reasons.append("ödev açıklaması bileşene benziyor")
     if cat is not None and c["category"] == cat:
         score += 1.0
+        reasons.append(f"tür aynı ({cat})")
     elif cat is not None and c["category"] is not None:
-        if overlap == 0:
-            return 0.0
+        if overlap == 0 and a_overlap == 0:
+            return 0.0, []
         score -= 0.5   # "HW1 - Elevator Pitch" ödevdir: "Pitch Presentation"dan önce "Homeworks"
     if num is not None and c["number"] == num:
         score += 0.5
+        reasons.append("numara aynı")
+    if not reasons:
+        return 0.0, []   # yalnızca puan aralığı tutması eşleşme sayılmaz (ör. "Bonus" 0–10 ↔ 10'luk bileşen)
     if hi is not None and weight > 0 and abs(hi - weight) < 0.01 and g["source"] == "moodle":
         score += 1.0
-    return score
+        reasons.append("Moodle puan aralığı bileşen ağırlığına eşit")
+    return score, reasons
 
 
-def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[int, float]) -> dict[str, Any]:
+def _confidence(score: float, reasons: list[str]) -> str:
+    strong = any(r.startswith(("syllabus haftalık", "Moodle puan aralığı")) for r in reasons) or \
+        sum(1 for r in reasons if r.startswith(("tür aynı", "numara aynı", "başlıkta"))) >= 2
+    if strong and score >= 2:
+        return "high"
+    return "medium" if score >= 1 else "low"
+
+
+_SPLIT = re.compile(r"\s+(?:\+|&|and|ve)\s+", re.I)
+
+
+def _implicit_parts(name: str) -> list[str]:
+    """"Concept Paper + PITCH for the Idea" → iki parça (ağırlıkları bilinmiyor)."""
+    parts = [p.strip() for p in _SPLIT.split(name or "") if p.strip()]
+    return parts if len(parts) > 1 else []
+
+
+def _grade_key(g: Any) -> tuple[str, str] | None:
+    return (g["source"], g["external_id"]) if "external_id" in g.keys() and g["external_id"] else None  # noqa: SIM118
+
+
+def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[int, float], *,
+              mappings: dict[tuple[str, str], tuple[int, float | None]] | None = None,
+              aliases: dict[str, str] | None = None, intros: dict[str, str] | None = None) -> dict[str, Any]:
+    """Notları bileşenlere bağlar ve puanlar. Sıra: elle eşleştirme (`mappings`), sonra sezgisel eşleştirme.
+
+    Notlanmamış kalemler de bağlanır ama puan doldurmaz (`matched_items`'ta öneri olarak görünür). Bileşenin
+    yalnızca bir parçası olduğu anlaşılan kalem (Moodle aralığı ağırlıktan küçük, adı bileşenin bir parçasına
+    uyuyor) kısmi doldurur, güveni düşük ve uyarılıdır; sessizce 1.0 yazılmaz.
+    """
+    mappings, aliases, intros = mappings or {}, aliases or {}, intros or {}
     comps = [dict(c) for c in comps_in]
+    by_ord: dict[int, dict[str, Any]] = {}
     for c in comps:
         name = c["label"] or c["type"]
         c["name"] = name
@@ -404,46 +454,100 @@ def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[in
         c["multi"] = (c["count"] or 1) == 1 and not c.get("parts") and bool(_MULTI.search(name))
         c["parts"] = [tuple(p) for p in c.get("parts") or []]
         c["parts_done"] = set()
-    for g in grades:
+        c["implicit"] = _implicit_parts(name) if (c["count"] or 1) == 1 and not c["parts"] else []
+        c["matched"] = []      # bağlanan kalemler (notlu ya da değil)
+        c["reserved"] = 0.0    # notsuz önerilerin ayırdığı pay
+        by_ord[int(c["ord"])] = c
+    warnings: list[str] = []
+    unmatched: list[dict[str, Any]] = []
+    ordered = sorted(grades, key=lambda g: _percent(g) is None)   # notlular önce
+    for g in ordered:
         pct = _percent(g)
-        if pct is None:
-            continue
         cat = grade_match.norm_kind(g["title"], g["item_type"])
         num = _number(g["title"])
         hi = _range_hi(g)
-        best: tuple[float, dict[str, Any] | None, int | None] = (0.0, None, None)
-        for c in comps:
-            if c["ord"] in manual or c["multi"] or sum(f[0] for f in c["fills"]) >= 1 - 1e-9:
-                continue
-            weight = float(c["weight"] or 0)
-            cands = [(c["name"], weight / (c["count"] or 1), None)]
-            cands += [(p[0], p[1], i) for i, p in enumerate(c["parts"]) if i not in c["parts_done"]]
-            for label, w, part in cands:
-                sc = _match_score(c, label, cat, num, g, hi, w)
-                if part is not None:
-                    sc -= 0.25   # eşitlikte bütün bileşen
-                if sc > best[0]:
-                    best = (sc, c, part)
-        _, pick, part = best
+        alias = aliases.get(f"{cat}:{num}") if cat and num is not None else None
+        intro = intros.get(fold_title(g["title"]))
+        key = _grade_key(g)
+        pick: dict[str, Any] | None = None
+        part: int | None = None
+        frac: float | None = None
+        conf, reasons = "low", []
+        if key in mappings:
+            ord_, mfrac = mappings[key]
+            pick = by_ord.get(ord_)
+            if pick is None:
+                warnings.append(f"elle eşleştirme: '{g['title']}' için kayıtlı bileşen artık yok; yok sayıldı")
+            else:
+                frac = mfrac if mfrac is not None else 1 / (pick["count"] or 1)
+                conf, reasons = "manual", ["elle eşleştirildi"]
         if pick is None:
+            best: tuple[float, dict[str, Any] | None, int | None, list[str]] = (0.0, None, None, [])
+            for c in comps:
+                if c["ord"] in manual or c["multi"]:
+                    continue
+                used = sum(f[0] for f in c["fills"]) + c["reserved"]
+                if used >= 1 - 1e-9:
+                    continue
+                weight = float(c["weight"] or 0)
+                cands = [(c["name"], weight / (c["count"] or 1), None)]
+                cands += [(p[0], p[1], i) for i, p in enumerate(c["parts"]) if i not in c["parts_done"]]
+                for label, w, pidx in cands:
+                    sc, why = _match_score(c, label, cat, num, g, hi, w, alias, intro)
+                    if pidx is not None:
+                        sc -= 0.25   # eşitlikte bütün bileşen
+                    if sc > best[0]:
+                        best = (sc, c, pidx, why)
+            score, pick, part, reasons = best
+            if pick is not None:
+                conf = _confidence(score, reasons)
+        if pick is None:
+            if pct is not None:
+                unmatched.append({"grade_id": g["id"] if "id" in g.keys() else None, "source": g["source"],  # noqa: SIM118
+                                  "untrusted_title": g["title"], "score": round(pct, 1)})
             continue
         weight = float(pick["weight"] or 0)
-        if part is not None:
-            frac = pick["parts"][part][1] / weight if weight else 0
-            pick["parts_done"].add(part)
-        else:
-            frac = 1 / (pick["count"] or 1)
-        pick["fills"].append((frac, pct, _moodle_weight(g), f"{g['source']}: {g['title']}"))
+        if frac is None:
+            if part is not None:
+                frac = pick["parts"][part][1] / weight if weight else 0
+                pick["parts_done"].add(part)
+            else:
+                frac = 1 / (pick["count"] or 1)
+                if pick["implicit"] and not (hi is not None and abs(hi - weight) < 0.01):
+                    words = _tokens(f"{g['title']} {alias or ''}")
+                    hit = [p for p in pick["implicit"] if _tokens(p) & words]
+                    if hit and len(hit) < len(pick["implicit"]):
+                        frac = hi / weight if hi and 0 < hi < weight and g["source"] == "moodle" \
+                            else 1 / len(pick["implicit"])
+                        conf = "low"
+                        reasons = [*reasons, f"bileşenin yalnızca bir parçası ({hit[0]}); payı "
+                                   f"{'Moodle aralığından' if hi and 0 < hi < weight else 'eşit sayılarak'} "
+                                   f"{round(frac, 2)}"]
+                        warnings.append(f"'{g['title']}' bileşenin ({pick['name']}) yalnızca bir parçası sayıldı "
+                                        f"(pay {round(frac, 2)}); yanlışsa `bilkent grade DERS --map N=ID:ORAN`")
+        if conf == "low" and not any("parçası" in r for r in reasons) and pct is not None:
+            warnings.append(f"'{g['title']}' → {pick['name']} eşleşmesi düşük güvenli; kontrol et "
+                            "(`bilkent grade DERS --map N=ID`)")
+        entry = {"grade_id": g["id"] if "id" in g.keys() else None, "source": g["source"],  # noqa: SIM118
+                 "untrusted_title": g["title"], "graded": pct is not None, "fraction": round(frac, 3),
+                 "match_confidence": conf, "match_reason": "; ".join(reasons) or None}
+        pick["matched"].append(entry)
+        if pct is None:
+            pick["reserved"] += frac
+            continue
+        pick["fills"].append((frac, pct, _moodle_weight(g), f"{g['source']}: {g['title']}", conf))
 
     rows = []
     earned = done_w = prefinal = 0.0
     m_earned = m_done = 0.0          # yalnızca Moodle kaynaklı dolgular (Moodle ders toplamıyla karşılaştırma)
     m_pairs: list[tuple[float, float]] = []   # (syllabus ağırlığı × oran, Moodle kalem ağırlığı)
+    rank = {"manual": 3, "high": 2, "medium": 1, "low": 0}
     for i, c in enumerate(comps, 1):
         weight = float(c["weight"] or 0)
         count = c["count"] or 1
+        conf = None
         if c["ord"] in manual:
-            pct, frac, src = manual[c["ord"]], 1.0, "elle"
+            pct, frac, src, conf = manual[c["ord"]], 1.0, "elle", "manual"
         elif c["fills"]:
             frac = min(1.0, sum(f[0] for f in c["fills"]))
             mws = [f[2] for f in c["fills"]]
@@ -453,6 +557,7 @@ def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[in
             else:
                 pct = sum(f[1] * f[0] for f in c["fills"]) / sum(f[0] for f in c["fills"])
             src = "; ".join(f[3] for f in c["fills"])
+            conf = min((f[4] for f in c["fills"]), key=lambda x: rank[x])
         else:
             pct, frac, src = None, 0.0, None
         got = weight * frac * (pct or 0) / 100
@@ -467,12 +572,22 @@ def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[in
         done_w += weight * frac
         if c["category"] != "final":
             prefinal += got
+        reason = "; ".join(m["match_reason"] for m in c["matched"] if m["graded"] and m["match_reason"]) or None
         rows.append({"index": i, "untrusted_name": c["name"], "category": c["category"], "count": count,
                      "weight": hours_value(weight), "score": None if pct is None else round(pct, 1),
                      "done_fraction": round(frac, 2), "points": round(got, 2), "untrusted_source": src,
+                     "match_confidence": conf, "match_reason": "elle girilen not" if c["ord"] in manual else reason,
+                     "matched_items": c["matched"],
                      "multi": c["multi"] and pct is None, "_ord": c["ord"]})
     return {"rows": rows, "comps": comps, "earned": earned, "done_w": done_w, "prefinal": prefinal,
-            "m_earned": m_earned, "m_done_w": m_done, "m_pairs": m_pairs}
+            "m_earned": m_earned, "m_done_w": m_done, "m_pairs": m_pairs, "unmatched": unmatched,
+            "match_warnings": list(dict.fromkeys(warnings))}
+
+
+def fold_title(title: str | None) -> str:
+    from bilkent_asistan.text import fold
+
+    return " ".join(fold(title or "").split())
 
 
 TOTAL_TOLERANCE_PCT = 0.5     # Moodle ders toplamı ile hesap yüzdesi arasındaki kabul edilen fark (puan)
@@ -664,27 +779,45 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
     sets = weight_sets(conn, course.id)
     shadowed = grade_match.shadowed_ids(read.grades(conn, course.id))
     grades = [g for g in conn.execute(
-        """SELECT id, source, title, item_type, module, grade_raw, percentage_text, range_text, weight_text
+        """SELECT id, source, external_id, title, item_type, module, grade_raw, percentage_text, range_text,
+                  weight_text
            FROM grades
-           WHERE course_id = ? AND removed_at IS NULL AND grade_raw IS NOT NULL
+           WHERE course_id = ? AND removed_at IS NULL
              AND COALESCE(item_type, '') NOT IN ('course', 'category') ORDER BY (source = 'moodle') DESC, id""",
-        (course.id,)) if int(g["id"]) not in shadowed]  # STARS kopyası iki kez sayılmasın
+        (course.id,)) if int(g["id"]) not in shadowed]  # STARS kopyası iki kez sayılmasın; notsuzlar öneri olur
     total = conn.execute(
         """SELECT grade_raw, percentage_text, range_text FROM grades WHERE course_id = ? AND source = 'moodle'
              AND item_type = 'course' AND removed_at IS NULL""", (course.id,)).fetchone()
     manual_rows = conn.execute("SELECT component_ord, label, score FROM manual_scores WHERE course_id = ?",
                                (course.id,)).fetchall()
 
+    mapping_rows = conn.execute(
+        """SELECT grade_source, grade_external_id, component_ord, component_label, fraction FROM grade_mappings
+           WHERE course_id = ?""", (course.id,)).fetchall()
+    from bilkent_asistan.services.syllabus_rules import aliases_for
+
+    aliases = aliases_for(conn, course.id)
+    intros = {fold_title(r["title"]): r["body"] for r in conn.execute(
+        "SELECT title, body FROM items WHERE course_id = ? AND kind = 'assignment' AND body IS NOT NULL",
+        (course.id,))}
+
     def run(ws: WeightSet) -> dict[str, Any]:
         labels = {int(c["ord"]): (c["label"] or c["type"]) for c in ws.components}
         manual = {int(r["component_ord"]): float(r["score"]) for r in manual_rows
                   if labels.get(int(r["component_ord"])) == r["label"]}
-        return _evaluate(ws.components, grades, manual)
+        maps = {(r["grade_source"], r["grade_external_id"]): (int(r["component_ord"]), r["fraction"])
+                for r in mapping_rows if labels.get(int(r["component_ord"])) == r["component_label"]}
+        ev = _evaluate(ws.components, grades, manual, mappings=maps, aliases=aliases, intros=intros)
+        stale = len(mapping_rows) - len(maps)
+        if stale:
+            ev["match_warnings"].append(f"{stale} elle eşleştirme bileşen adı değiştiği için yok sayıldı "
+                                        "(syllabus yeniden okundu); yeniden eşleştir: `bilkent grade DERS --map`")
+        return ev
 
     warnings: list[str] = []
     chosen: WeightSet | None = sets[0] if sets else None
     empty = {"rows": [], "comps": [], "earned": 0.0, "done_w": 0.0, "prefinal": 0.0, "m_earned": 0.0,
-             "m_done_w": 0.0, "m_pairs": []}
+             "m_done_w": 0.0, "m_pairs": [], "unmatched": [], "match_warnings": []}
     ev = run(chosen) if chosen else empty
     info, reason = _total_check(total, ev) if chosen else (None, "ağırlık yok")
     if chosen and info and not info["matches"] and chosen.key != "elle":
@@ -701,6 +834,7 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
                 warnings.append(f"Hesap Moodle ders toplamıyla tutmuyor ({info['detail']}); not eşleştirmesini kontrol "
                                 "et (`bilkent grade DERS --set N=PUAN`).")
     rows, comps, earned, done_w, prefinal = ev["rows"], ev["comps"], ev["earned"], ev["done_w"], ev["prefinal"]
+    warnings += ev["match_warnings"]
     for r in rows:
         r.pop("_ord", None)
 
@@ -753,11 +887,14 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
         "final_weight": hours_value(round(final_w, 2)),
         "final_components": [{"index": r["index"], "untrusted_name": r["untrusted_name"], "weight": r["weight"],
                               "done_fraction": r["done_fraction"]} for _, r in finals],
+        "unmatched_items": ev["unmatched"],
         "course_total_check": info,
         **({"course_total_check_reason": reason} if info is None and reason else {}),
         "warnings": warnings, "plans": plans, "fz": fz,
         "note": ("Bu hesap bizim: birleşik syllabus ağırlıkları (Moodle esas) ve bulunan notlarla. Not eşleştirmesi "
-                 "başlıktan tahmindir; eksik/yanlışsa `bilkent grade DERS --set N=PUAN` ile gir. Gereken değerler "
+                 "tahmindir (başlık, tür/numara, Moodle aralığı, syllabus haftalık konuları; her bileşende "
+                 "match_confidence/match_reason); yanlışsa `bilkent grade DERS --map N=NOT_ID[:ORAN]` ile bağla ya da "
+                 "`--set N=PUAN` ile gir. Gereken değerler "
                  "0–100'e kesilir: already_secured hedef zaten tuttu, unreachable kalanların hepsinden 100 alsan da "
                  "yetmez, final_above_100 diğerleri şimdiki ortalamada kalırsa finalden 100'ün üstü gerekir."),
     }

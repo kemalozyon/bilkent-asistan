@@ -477,7 +477,10 @@ TOOLS = (
                      "remaining_before_deadline, status, basis = yapılan hesap). fz.condition FZ'nin hata cinsinden "
                      "mantık ağacıdır ({op: and|or|unknown, terms} / {ref: 'attendance:<scope>[:<kind>]' | "
                      "'points:<n>'}); fz.terms her terimin durumu, fz.status ok|pending|at_risk|failed|unknown "
-                     "(bilinmeyen terim sonucu değiştirebiliyorsa unknown). Sayıları aynen aktar, kendin hesaplama; "
+                     "(bilinmeyen terim sonucu değiştirebiliyorsa unknown). Her bileşende match_confidence "
+                     "(manual|high|medium|low), match_reason ve matched_items (notlu ya da notsuz bağlanan kalemler; "
+                     "notsuzlar öneridir); bileşene bağlanmayan notlar unmatched_items. Eşleştirme yanlışsa "
+                     "set_grade_mapping. Sayıları aynen aktar, kendin hesaplama; "
                      "not eşleştirmesi başlıktan tahmindir, 'note' ve 'warnings'i söyle."),
         params=GradeArgs, handler=calc_needed_grade, level=Level.READ,
     ),
