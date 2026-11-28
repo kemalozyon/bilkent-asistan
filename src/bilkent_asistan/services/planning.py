@@ -601,9 +601,11 @@ def _fz_points(rules: list[tuple[Any, str]], rows: list[dict[str, Any]], comps: 
         elif measure == "average_of_graded":
             term = "pending" if avg is None else ("ok" if avg >= rule.threshold else "at_risk")
             entry["current_average"] = None if avg is None else round(avg, 1)
+            entry["basis_label"] = "notlanmışların ortalaması"
             entry["basis"] = f"{avg_basis}; current_points: {acc_basis}"
         else:   # both: birikmiş puan eşiği geçtiyse tamam, ulaşılamazsa düştü; arada ortalamaya bakılır
             entry["current_average"] = None if avg is None else round(avg, 1)
+            entry["basis_label"] = f"{entry['basis_label']} + notlanmışların ortalaması"
             entry["basis"] = (f"metin iki okumaya da uyuyor, ikisi de hesaplandı. current_points: {acc_basis}; "
                               f"{avg_basis}")
             if status in ("met", "unreachable"):

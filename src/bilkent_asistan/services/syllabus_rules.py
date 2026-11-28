@@ -44,7 +44,8 @@ RAW_MAX = 400
 # Ayrıştırıcı çıktısının şeması değişince artar: depodaki Moodle syllabus'ları bir sonraki sync'te yeniden
 # ayrıştırılır (moodle_syllabus.rules_version). 2: FZ koşul ağacı, puan kuralı ölçüsü (madde 4).
 # 3: modelin boş/belirsiz koşulu kurallı ayrıştırıcının ağacıyla tamamlanır.
-RULES_VERSION = 3
+# 4: metin iki okumaya da uyuyorsa ölçü "both" (model tek birini seçmiş olsa da); FZ metni terimli cümleden.
+RULES_VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -518,9 +519,25 @@ def _fz_sentences(text: str) -> list[tuple[str, str]]:
     return [(sc, s) for sc, s in merged if _FZ.search(s) and not s.lstrip().startswith("#")]
 
 
+FZ_TEXT_WINDOW = 200   # tablo gibi noktasız uzun parçalarda "FZ" çevresinden alınan karakter
+
+
 def _fz_text(text: str) -> str | None:
-    sents = [s for _, s in _fz_sentences(text)]
-    return _raw(" ".join(sents)) if sents else None
+    """FZ koşulunun ham metni: devam/puan terimi taşıyan FZ cümleleri önce; uzun parçalardan yalnızca "FZ"
+    çevresi (haftalık program tablosundaki geçişler koşul metni sayılmaz)."""
+    sents = _fz_sentences(text)
+    with_terms = [s for _, s in sents if _att_found(s) or parse_points(s)]
+    chosen = with_terms or [s for _, s in sents if len(s) <= RAW_MAX]
+    if not chosen:
+        return None
+    parts = []
+    for s in chosen:
+        if len(s) > RAW_MAX:
+            windows = [s[max(0, m.start() - FZ_TEXT_WINDOW):m.end() + FZ_TEXT_WINDOW] for m in _FZ.finditer(s)]
+            # Terim (devam yüzdesi/saati, puan eşiği) taşıyan pencere önce: tablodaki "FZ" geçişleri değil.
+            s = next((w for w in windows if _att_found(w) or parse_points(w)), windows[0] if windows else s)
+        parts.append(s)
+    return _raw(" ".join(parts))
 
 
 def fz_condition(text: str, rs: RuleSet) -> tuple[dict[str, Any] | None, list[str]]:
@@ -680,8 +697,12 @@ def model_rules(model: Any, text: str, max_chars: int = 14000) -> RuleSet:
         raise ExtractError("model_format", "model geçersiz JSON döndürdü") from None
     rs.attendance_rules = [AttendanceRule(r.scope, r.kind, r.value, r.consequence, r.affected_components,
                                           _raw(r.raw_text)) for r in rs.attendance_rules]
+    # Metin iki okumaya da uyuyorsa ("collect 25/100 points from the weighted average") ikisi de hesaplanır;
+    # modelin tek birini seçmesi bunu daraltmaz.
     rs.points_rules = [PointsRule(p.kind, p.threshold, p.out_of, p.components, p.before, _raw(p.raw_text),
-                                  p.measure) for p in rs.points_rules]
+                                  "both" if p.kind == "points" and measure_of(
+                                      PointsRule(p.kind, p.threshold, raw_text=p.raw_text)) == "both"
+                                  else p.measure) for p in rs.points_rules]
     rs = rs.validate()
     tree = rs.fz_condition
     if tree is None or (tree.get("op") == "unknown" and not tree.get("terms")):

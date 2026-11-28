@@ -153,3 +153,23 @@ def test_stored_rules_reparsed_when_parser_version_old():
     assert row["rules_version"] == R.RULES_VERSION
     assert R.RuleSet.from_json(row["rules"]).fz_condition is not None
     assert not s.conn.execute("SELECT 1 FROM changes WHERE kind = 'syllabus_changed'").fetchone()
+
+
+def test_condition_text_skips_schedule_mentions():
+    schedule = ("Weekly Syllabus: Week # Topics 1 Sep. 16 Course Preview 2 Sep. 21 Terminology Deadline for "
+                "Adding/Dropping 3 Sep. 28 Processes " + "lorem ipsum " * 40 + " FZ grade list announced 14 Dec. "
+                + "lorem ipsum " * 40)
+    rs = rules(schedule + " " + CTIS359)
+    assert "[Do not miss" in rs.fz_condition_text and "Weekly" not in rs.fz_condition_text
+    assert "announced" not in rs.fz_condition_text
+
+
+def test_model_single_measure_widened_to_both():
+    class Fake:
+        def complete(self, messages, tools):
+            body = {"points_rules": [{"kind": "points", "threshold": 25, "out_of": 100, "measure": "average_of_graded",
+                                      "raw_text": "fail to collect a total of 25/100 points from the weighted "
+                                                  "average of the midterm"}]}
+            return type("R", (), {"content": json.dumps(body)})()
+
+    assert R.model_rules(Fake(), CTIS365).points_rules[0].measure == "both"
