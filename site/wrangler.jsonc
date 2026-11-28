@@ -1,0 +1,11 @@
+{
+  // Tanıtım sitesi: yalnızca statik dosyalar (Worker kodu yok).
+  // Cloudflare panelindeki Worker adı buradaki "name" ile aynı olmalı.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "bilkent-asistan",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  }
+}
