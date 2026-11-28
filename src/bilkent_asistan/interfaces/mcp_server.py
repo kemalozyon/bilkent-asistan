@@ -49,6 +49,9 @@ from mcp.types import (
 )
 
 from bilkent_asistan.harness.tools import Level, Registry, ToolContext
+from bilkent_asistan.interfaces.compact import DEFAULT_VERBOSITY
+from bilkent_asistan.interfaces.compact import compact as compact_body
+from bilkent_asistan.interfaces.compact import description as compact_description
 from bilkent_asistan.tools.grades import WRITE_TOOLS, PendingWrite, WriteTool
 from bilkent_asistan.tools.read import build_registry
 
@@ -144,20 +147,30 @@ async def run_sync(source: str) -> dict[str, Any]:
 
 
 def mcp_tools(registry: Registry, writes: tuple[WriteTool, ...] = WRITE_TOOLS,
-              ui: frozenset[str] | None = None) -> list[McpTool]:
-    """ui: HTML'i bulunan görünüm uri'leri (None: ui_dist'e bakılır)."""
+              ui: frozenset[str] | None = None, verbosity: str = DEFAULT_VERBOSITY) -> list[McpTool]:
+    """ui: HTML'i bulunan görünüm uri'leri (None: ui_dist'e bakılır). compact: sabit notlar açıklamaya taşınır."""
     ui = frozenset(ui_views()) if ui is None else ui
     out = []
     for schema in [t.schema() for t in registry.visible() if t.name not in EXCLUDED] + [w.schema() for w in writes]:
         fn = schema["function"]
         view = UI_VIEWS.get(fn["name"])
         meta = {"ui": {"resourceUri": ui_uri(view)}} if view and ui_uri(view) in ui else None
-        out.append(McpTool(name=fn["name"], description=fn["description"], input_schema=fn["parameters"], meta=meta))
+        desc = compact_description(fn["name"], fn["description"]) if verbosity == "compact" else fn["description"]
+        out.append(McpTool(name=fn["name"], description=desc, input_schema=fn["parameters"], meta=meta))
     return out
 
 
-def _result(body: dict[str, Any]) -> CallToolResult:
-    # Metin: MCP Apps bilmeyen istemci ve model için; structuredContent: görünümler için.
+def _result(body: dict[str, Any], *, tool: str | None = None, verbosity: str = "full") -> CallToolResult:
+    """Metin: MCP Apps bilmeyen istemci ve model için; structuredContent: görünümler için.
+
+    compact (madde 14): metin girintisiz ve kısaltılmış (interfaces/compact.py). Görünümü olan tool'larda
+    structuredContent görünüm tam veriyi kullansın diye tam kalır; diğerlerinde o da kısaltılmıştır."""
+    if verbosity == "compact" and tool is not None:
+        small = compact_body(tool, body)
+        structured = body if tool in UI_VIEWS else small
+        return CallToolResult(content=[TextContent(type="text", text=json.dumps(
+            small, ensure_ascii=False, separators=(",", ":")))], structured_content=structured,
+            is_error="error" in body)
     return CallToolResult(content=[TextContent(type="text", text=json.dumps(body, ensure_ascii=False, indent=1))],
                           structured_content=body, is_error="error" in body)
 
@@ -193,12 +206,13 @@ async def _ask(ctx: ServerRequestContext, params: CallToolRequestParams,
 
 
 def build_server(tool_ctx: ToolContext, registry: Registry | None = None,
-                 writes: tuple[WriteTool, ...] = WRITE_TOOLS, syncer: Syncer | None = run_sync) -> Server:
+                 writes: tuple[WriteTool, ...] = WRITE_TOOLS, syncer: Syncer | None = run_sync,
+                 verbosity: str = DEFAULT_VERBOSITY) -> Server:
     registry = registry or build_registry(Level.DRAFT)
     tool_ctx.client = "mcp"
     write_by_name = {w.name: w for w in writes}
     views = ui_views()
-    tools = mcp_tools(registry, writes, frozenset(views)) + ([SYNC_TOOL] if syncer else [])
+    tools = mcp_tools(registry, writes, frozenset(views), verbosity) + ([SYNC_TOOL] if syncer else [])
     tool_ctx.feature_tools = tools   # list_features yalnızca burada çağrılabilenleri gösterir
     resources = [Resource(name=uri.removeprefix(UI_PREFIX), title=UI_TITLES.get(uri.removeprefix(UI_PREFIX)[:-5]),
                           uri=uri, mime_type=APP_MIME_TYPE) for uri in views]
@@ -220,7 +234,7 @@ def build_server(tool_ctx: ToolContext, registry: Registry | None = None,
             if params.name in EXCLUDED:
                 return _result({"error": {"code": "forbidden_level",
                                           "message": f"{params.name} MCP üzerinden kullanılamaz"}})
-            return _result(registry.call(params.name, raw, tool_ctx))
+            return _result(registry.call(params.name, raw, tool_ctx), tool=params.name, verbosity=verbosity)
         pending = write.plan(raw, tool_ctx)
         if isinstance(pending, dict):
             return _result(pending)

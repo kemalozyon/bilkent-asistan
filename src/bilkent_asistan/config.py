@@ -122,6 +122,12 @@ def parse_hhmm(value: object) -> tuple[int, int] | None:
 
 
 @dataclass(frozen=True)
+class McpSettings:
+    # Yanıt boyutu (madde 14): compact (varsayılan) | full. Yalnızca MCP; CLI etkilenmez.
+    verbosity: str = "compact"
+
+
+@dataclass(frozen=True)
 class Settings:
     home: Path
     moodle_base_url: str = DEFAULT_MOODLE_BASE_URL
@@ -133,6 +139,7 @@ class Settings:
     stars: StarsSettings = field(default_factory=StarsSettings)
     mail: MailSettings = field(default_factory=MailSettings)
     me: MeSettings = field(default_factory=MeSettings)
+    mcp: McpSettings = field(default_factory=McpSettings)
     # İndirilen Moodle dosyaları: <download_dir>/<ders>/... ([files] download_dir)
     download_dir: Path = DEFAULT_DOWNLOAD_DIR
     # Ayar dosyasında tanınmayan anahtarlar; doctor gösterebilsin diye tutulur.
@@ -188,7 +195,8 @@ def load_settings(home: Path | None = None) -> Settings:
     stars = data.get("stars", {}) if isinstance(data.get("stars"), dict) else {}
     mail = data.get("mail", {}) if isinstance(data.get("mail"), dict) else {}
     me = data.get("me", {}) if isinstance(data.get("me"), dict) else {}
-    known_top = {"moodle", "timezone", "llm", "sync", "files", "notify", "brief", "stars", "mail", "me"}
+    mcp = data.get("mcp", {}) if isinstance(data.get("mcp"), dict) else {}
+    known_top = {"moodle", "timezone", "llm", "sync", "files", "notify", "brief", "stars", "mail", "me", "mcp"}
     exam_minutes = int(sync.get("exam_day_minutes", DEFAULT_EXAM_DAY_MINUTES))
     raw_names = me.get("names", [])
     if isinstance(raw_names, str):
@@ -237,6 +245,10 @@ def load_settings(home: Path | None = None) -> Settings:
             student_id=(str(me["student_id"]).strip() or None) if me.get("student_id") else None,
             names=tuple(str(n).strip() for n in raw_names if isinstance(n, str) and n.strip())
             if isinstance(raw_names, list) else (),
+        ),
+        mcp=McpSettings(
+            verbosity=str(mcp.get("verbosity", "compact")).strip().lower()
+            if str(mcp.get("verbosity", "compact")).strip().lower() in ("compact", "full") else "compact",
         ),
         download_dir=Path(str(files["download_dir"])).expanduser() if files.get("download_dir")
         else DEFAULT_DOWNLOAD_DIR,

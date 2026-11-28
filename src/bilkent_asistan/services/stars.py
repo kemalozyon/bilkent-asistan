@@ -68,6 +68,19 @@ def hours_value(x: float | None) -> float | int | None:
 
 
 STALE_WEEKS = 2   # programda ders varken bu kadar haftadır yeni yoklama yoksa kayıt eski sayılır
+SEMESTER_WEEKS_DEFAULT = 14
+ATTENDANCE_NOTE = "Oran STARS'ın gösterdiği değerdir; kaçırılan saat kayıtlardan sayılır."
+ATTENDANCE_LIMIT_NOTE = ("Sınırlar birleşik syllabus'tan (Moodle esas, yoksa STARS; `rule_source`). Saat sınırı "
+                         "('en çok N saat') doğrudan kullanılır; yüzde sınırı haftalık program saati × syllabus'taki "
+                         f"hafta sayısıyla (bulunamazsa {SEMESTER_WEEKS_DEFAULT} hafta varsayımı, `weeks_source`) "
+                         "saate çevrilir. Ders ve lab ayrı satırdır.")
+ATTENDANCE_STATUS_NOTE = ("status: ok | warning (iki haftalık dersten az pay ya da STARS oranı şu an sınırın altında) | "
+                        "critical (bir haftalık dersten az pay) | exceeded (pay bitti) | unknown (o kapsamda yoklama "
+                        "kaydı yok ya da kural yok; reason). Ders geneli bilinen satırların en kötüsüdür; bilinen ve "
+                        "bilinmeyen satırlar karışıksa has_unknown_scopes: true. below_now: STARS'ın şimdiki "
+                        "oranı yüzde sınırının altında (dönem sonu değil); over_budget: kaçırılan saat dönem payını "
+                        "aştı.")
+
 
 
 def build_attendance(store: Store, now: datetime, tz: str, course_id: int | None = None) -> dict[str, Any]:
@@ -136,17 +149,9 @@ def build_attendance(store: Store, now: datetime, tz: str, course_id: int | None
         summaries.append(entry)
     body: dict[str, Any] = {
         "courses": summaries,
-        "note": "Oran STARS'ın gösterdiği değerdir; kaçırılan saat kayıtlardan sayılır.",
-        "limit_note": ("Sınırlar birleşik syllabus'tan (Moodle esas, yoksa STARS; `rule_source`). Saat sınırı "
-                       "('en çok N saat') doğrudan kullanılır; yüzde sınırı haftalık program saati × syllabus'taki "
-                       f"hafta sayısıyla (bulunamazsa {SEMESTER_WEEKS} hafta varsayımı, `weeks_source`) saate çevrilir. "
-                       "Ders ve lab ayrı satırdır."),
-        "status_note": ("status: ok | warning (iki haftalık dersten az pay ya da STARS oranı şu an sınırın altında) | "
-                        "critical (bir haftalık dersten az pay) | exceeded (pay bitti) | unknown (o kapsamda yoklama "
-                        "kaydı yok ya da kural yok; reason). Ders geneli bilinen satırların en kötüsüdür; bilinen ve "
-                        "bilinmeyen satırlar karışıksa has_unknown_scopes: true. below_now: STARS'ın şimdiki "
-                        "oranı yüzde sınırının altında (dönem sonu değil); over_budget: kaçırılan saat dönem payını "
-                        "aştı."),
+        "note": ATTENDANCE_NOTE,
+        "limit_note": ATTENDANCE_LIMIT_NOTE,
+        "status_note": ATTENDANCE_STATUS_NOTE,
     }
     return envelope(store, now, tz, **body)
 

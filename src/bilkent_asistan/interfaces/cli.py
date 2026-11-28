@@ -2104,7 +2104,7 @@ def mcp(ctx: typer.Context) -> None:
                                             unlimited_downloads=True),
                           download_root=settings.download_dir, app_home=settings.home,
                           push_draft=_draft_pusher(settings, store))
-        anyio.run(serve_stdio, build_server(ctx))
+        anyio.run(serve_stdio, build_server(ctx, verbosity=settings.mcp.verbosity))
 
 
 def _draft_pusher(settings: Settings, store: Store):

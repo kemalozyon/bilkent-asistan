@@ -74,7 +74,8 @@ async def test_lists_registry_tools_with_same_schema(store, tmp_path):
     reg = build_registry(Level.READ)
     for t in reg.visible():
         fn = t.schema()["function"]
-        assert tools[t.name].description == fn["description"]
+        # compact (varsayılan): sabit notlar açıklamanın sonuna eklenir (madde 14)
+        assert tools[t.name].description.startswith(fn["description"])
         assert tools[t.name].input_schema == fn["parameters"]
     assert {"get_syllabus_text", "save_grade_weights", "set_grade_score", "set_grade_mapping"} <= tools.keys()
     assert not EXCLUDED & tools.keys()
@@ -265,7 +266,7 @@ async def test_without_built_ui_no_meta_no_resources(store, tmp_path, monkeypatc
 
 @pytest.mark.anyio
 async def test_results_have_structured_content(store, tmp_path):
-    async with Client(build_server(ctx(store, tmp_path)), raise_exceptions=True) as c:
+    async with Client(build_server(ctx(store, tmp_path), verbosity="full"), raise_exceptions=True) as c:
         for name, args in [("get_week", {}), ("calc_needed_grade", {"course": "CTIS 365"}),
                            ("list_changes", {}), ("project_gpa", {})]:
             r = await c.call_tool(name, args)

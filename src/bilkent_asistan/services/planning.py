@@ -19,14 +19,20 @@ from zoneinfo import ZoneInfo
 
 from bilkent_asistan import grade_match
 from bilkent_asistan.services.common import item_view
-from bilkent_asistan.services.stars import WEEKDAYS_TR, day_blocks, hours_value
+from bilkent_asistan.services.stars import SEMESTER_WEEKS_DEFAULT, WEEKDAYS_TR, day_blocks, hours_value
 from bilkent_asistan.services.syllabus_rules import parse_attendance, parse_points
 from bilkent_asistan.store import read
 from bilkent_asistan.store.repo import Store
 from bilkent_asistan.timeutil import from_iso, to_iso
 
-SEMESTER_WEEKS = 14          # Bilkent dönemi ~14 ders haftası (varsayım; çıktıda söylenir)
+SEMESTER_WEEKS = SEMESTER_WEEKS_DEFAULT   # Bilkent dönemi ~14 ders haftası (varsayım; çıktıda söylenir)
 DEFAULT_TARGETS = (50, 60, 70, 80, 90)
+GRADE_PLAN_NOTE = ("Bu hesap bizim: birleşik syllabus ağırlıkları (Moodle esas) ve bulunan notlarla. Not eşleştirmesi "
+                 "tahmindir (başlık, tür/numara, Moodle aralığı, syllabus haftalık konuları; her bileşende "
+                 "match_confidence/match_reason); yanlışsa `bilkent grade DERS --map N=NOT_ID[:ORAN]` ile bağla ya da "
+                 "`--set N=PUAN` ile gir. Gereken değerler "
+                 "0–100'e kesilir: already_secured hedef zaten tuttu, unreachable kalanların hepsinden 100 alsan da "
+                 "yetmez, final_above_100 diğerleri şimdiki ortalamada kalırsa finalden 100'ün üstü gerekir.")
 CONFLICT_DAYS = 21
 
 
@@ -932,12 +938,7 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float 
         "letter_scale": u.letter_scale or None,
         **({"boundary_rule": u.boundary_rule} if u.letter_scale else {}),
         "fz": fz,
-        "note": ("Bu hesap bizim: birleşik syllabus ağırlıkları (Moodle esas) ve bulunan notlarla. Not eşleştirmesi "
-                 "tahmindir (başlık, tür/numara, Moodle aralığı, syllabus haftalık konuları; her bileşende "
-                 "match_confidence/match_reason); yanlışsa `bilkent grade DERS --map N=NOT_ID[:ORAN]` ile bağla ya da "
-                 "`--set N=PUAN` ile gir. Gereken değerler "
-                 "0–100'e kesilir: already_secured hedef zaten tuttu, unreachable kalanların hepsinden 100 alsan da "
-                 "yetmez, final_above_100 diğerleri şimdiki ortalamada kalırsa finalden 100'ün üstü gerekir."),
+        "note": GRADE_PLAN_NOTE,
     }
 
 
