@@ -50,6 +50,28 @@ def migrate(conn: sqlite3.Connection) -> int:
     return current
 
 
+FIRST_REVERSIBLE = 17  # 0017'den itibaren her migration'ın migrations/down/NNNN.sql geri alma dosyası var
+
+
+def rollback(conn: sqlite3.Connection, to_version: int) -> int:
+    """Migration'ları `to_version`'a kadar geri alır (yalnızca FIRST_REVERSIBLE ve sonrası). Elle kurtarma ve
+    testler içindir; uygulama kendiliğinden çağırmaz. Eklenen sütun/tablolar düşer, eski veriye dokunulmaz."""
+    if to_version < FIRST_REVERSIBLE - 1:
+        raise ValueError(f"{FIRST_REVERSIBLE:04d} öncesi migration'lar geri alınamaz")
+    pkg = resources.files("bilkent_asistan.store") / "migrations" / "down"
+    current = conn.execute("PRAGMA user_version").fetchone()[0]
+    while current > to_version:
+        sql = (pkg / f"{current:04d}.sql").read_text(encoding="utf-8")
+        try:
+            conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {current - 1};\nCOMMIT;")
+        except sqlite3.Error:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        current -= 1
+    return current
+
+
 def connect(path: Path | str, *, check_same_thread: bool = True) -> sqlite3.Connection:
     """Store bağlantısı açar ve şemayı günceller. ':memory:' testler için.
 

@@ -28,6 +28,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from bilkent_asistan.connectors.base import SyncContext, SyncResult
+from bilkent_asistan.grade_match import shadowed_ids
 from bilkent_asistan.connectors.stars_client import (
     STARS_READ_PATHS,
     SessionExpired,
@@ -410,12 +411,26 @@ class _Applier:
                               item_type=r.type or r.category, grade_raw=r.grade_raw, grade_text=r.grade_text,
                               range_text=f"0–{r.max_text}" if r.max_text else None, feedback=r.comment,
                               graded_at=local_iso(r.date, None, self.tz) if r.date else None)
-            outcome = self.store.upsert_grade(rec, self.now, baseline=self.baseline or r.code in fresh)
+            # Moodle'da aynı not varsa (grade_match) STARS kopyası için not olayı yazılmaz (madde 1).
+            outcome = self.store.upsert_grade(rec, self.now, baseline=self.baseline or r.code in fresh,
+                                              record_event=not self._shadowed(rec))
             self.counts[f"grades_{outcome}"] += 1
         for code, ids in per_course.items():
             if code in self.course_ids:
                 self.counts["grades_removed"] += self.store.mark_grades_removed(
                     SOURCE, self.now, course_id=self.course_ids[code], seen=ids)
+
+    def _shadowed(self, rec: GradeRecord) -> bool:
+        if not rec.has_grade:
+            return False
+        rows = [dict(r) for r in self.store.conn.execute(
+            """SELECT id, source, title, item_type, grade_raw, grade_text, range_text, feedback FROM grades
+               WHERE course_id = ? AND removed_at IS NULL AND (source = 'moodle' OR
+                     (source = 'stars' AND external_id != ?))""", (rec.course_id, rec.external_id))]
+        rows.append({"id": -1, "source": "stars", "title": rec.title, "item_type": rec.item_type,
+                     "grade_raw": rec.grade_raw, "grade_text": rec.grade_text, "range_text": rec.range_text,
+                     "feedback": rec.feedback})
+        return -1 in shadowed_ids(rows)
 
     # -- devam -------------------------------------------------------------------------------
 

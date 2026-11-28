@@ -96,3 +96,16 @@ def test_upgrade_from_0001_keeps_items(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 1
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"grades", "course_staff", "course_role_counts", "course_groups", "course_people_meta"} <= tables
+
+
+def test_reversible_migrations_round_trip(tmp_path):
+    """0017+ migration'ları geri alınıp yeniden uygulanabiliyor; mevcut veri kalıyor."""
+    from bilkent_asistan.store.db import FIRST_REVERSIBLE, rollback
+
+    conn = connect(tmp_path / "data.db")
+    conn.execute("INSERT INTO courses(code, name) VALUES ('CTIS 1', 'x')")
+    assert rollback(conn, FIRST_REVERSIBLE - 1) == FIRST_REVERSIBLE - 1
+    assert migrate(conn) == LATEST_VERSION
+    assert conn.execute("SELECT COUNT(*) FROM courses").fetchone()[0] == 1
+    with pytest.raises(ValueError):
+        rollback(conn, FIRST_REVERSIBLE - 2)

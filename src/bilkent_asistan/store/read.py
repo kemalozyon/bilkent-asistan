@@ -309,7 +309,12 @@ def grades(conn: sqlite3.Connection, course_id: int) -> list[sqlite3.Row]:
 
 def recent_grades(conn: sqlite3.Connection, since: str, now: str, course_id: int | None = None,
                   limit: int = RECENT_GRADES_LIMIT) -> list[sqlite3.Row]:
-    """[since, now] aralığında görünür hale gelen notlar, en yeni önce. Ders toplamı hariç."""
+    """[since, now] aralığında görünür hale gelen notlar, en yeni önce. Ders toplamı hariç.
+
+    Moodle'daki aynı notun STARS kopyası (grade_match ile gölgelenen) listelenmez: aynı not iki kez
+    "yeni not" olmasın.
+    """
+    from bilkent_asistan.grade_match import shadowed_ids
     sql = [f"SELECT {_GRADE_COLUMNS} {_GRADE_FROM}",
            "WHERE g.removed_at IS NULL AND g.item_type IS NOT 'course'",
            "AND g.grade_seen_at IS NOT NULL AND g.grade_seen_at >= ? AND g.grade_seen_at <= ?"]
@@ -317,9 +322,12 @@ def recent_grades(conn: sqlite3.Connection, since: str, now: str, course_id: int
     if course_id is not None:
         sql.append("AND g.course_id = ?")
         args.append(course_id)
-    sql.append("ORDER BY g.grade_seen_at DESC, g.id DESC LIMIT ?")
-    args.append(limit)
-    return list(conn.execute(" ".join(sql), args))
+    sql.append("ORDER BY g.grade_seen_at DESC, g.id DESC")
+    rows = list(conn.execute(" ".join(sql), args))
+    hidden: set[int] = set()
+    for cid in {r["course_id"] for r in rows if r["source"] == "stars" and r["course_id"] is not None}:
+        hidden |= set(shadowed_ids(grades(conn, cid)))
+    return [r for r in rows if int(r["id"]) not in hidden][:limit]
 
 
 # -- kadro, sayılar, gruplar -------------------------------------------------------------
@@ -577,7 +585,7 @@ def changes(conn: sqlite3.Connection, since: str, *, unseen_only: bool = False,
     güncel hali vardır: ödev/dosya için başlık, tür, son tarih; not için başlık.
     """
     sql = ["""SELECT ch.id, ch.at, ch.source, ch.entity, ch.entity_id, ch.kind, ch.old, ch.new,
-                     ch.seen_at, ch.notified_at, ch.course_id,
+                     ch.seen_at, ch.notified_at, ch.course_id, ch.duplicate_of,
                      c.code AS course_code, c.name AS course_name,
                      COALESCE(i.title, g.title, a.title, l.code || ' ' || l.name, sr.semester) AS title,
                      i.kind AS item_kind, i.module AS item_module, i.due_at AS due_at, i.url AS url,

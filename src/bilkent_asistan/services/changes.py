@@ -40,6 +40,8 @@ def _in_future(iso: str | None, now: datetime) -> bool:
 
 def is_important(row: sqlite3.Row, now: datetime) -> bool:
     kind, item_kind = row["kind"], row["item_kind"]
+    if "duplicate_of" in row.keys() and row["duplicate_of"] is not None:  # noqa: SIM118
+        return False   # Moodle'daki aynı notun STARS kopyası (madde 1)
     if kind in ("grade_posted", "grade_changed", "absence_added", "letter_posted", "gpa_posted",
                 "mentions_me", "syllabus_changed"):
         return True
@@ -109,6 +111,8 @@ def change_view(row: sqlite3.Row, now: datetime, tz: str) -> dict[str, Any]:
         # Moodle syllabus dosyası değişti: kurallar/ağırlıklar yeniden ayrıştırıldı.
         out["untrusted_file"] = new.get("file")
         out["parse_status"] = new.get("status")
+    if "duplicate_of" in row.keys() and row["duplicate_of"] is not None:  # noqa: SIM118
+        out["duplicate_of"] = row["duplicate_of"]   # aynı notun Moodle kalemi (grades.id)
     if row["seen_at"]:
         out["seen"] = True
     return out

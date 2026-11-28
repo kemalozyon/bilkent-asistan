@@ -2,8 +2,9 @@
 
 Aynı kalem hem Moodle'da hem STARS'ta notlanmışsa Moodle'ınki gösterilir, STARS'ınki gizlenir
 (`stars_shadowed`). STARS'ta olup Moodle'da karşılığı olmayan notlar "yalnızca STARS" diye kalır.
-Eşleşme başlıktan türe ve numaraya göredir (services/planning.py ile aynı kural). Kod not hesaplamaz;
-değerler kaynakların gösterdiği metinlerdir.
+Eşleşme `grade_match` ile skorlanır: tür + numara, STARS açıklamasının Moodle başlığıyla örtüşmesi, aynı
+aralık ve değer. Eşik altı ama yakın eşleşmeler gizlenmez, `match_suggestions` ile uyarı olarak döner.
+Kod not hesaplamaz; değerler kaynakların gösterdiği metinlerdir (yanında sayısal `grade_value` vardır).
 """
 
 from __future__ import annotations
@@ -12,8 +13,9 @@ import sqlite3
 from datetime import datetime
 from typing import Any
 
+from bilkent_asistan import grade_match
 from bilkent_asistan.services.common import envelope, grade_view
-from bilkent_asistan.services.planning import _category, _number
+from bilkent_asistan.services.planning import _number
 from bilkent_asistan.store import read
 from bilkent_asistan.store.repo import Store
 
@@ -27,22 +29,36 @@ def _graded(row: sqlite3.Row) -> bool:
 
 
 def _key(row: sqlite3.Row) -> tuple[str | None, int | None]:
-    return _category(f"{row['title']} {row['item_type'] or ''}"), _number(row["title"] or "")
+    return grade_match.norm_kind(row["title"], row["item_type"]), _number(row["title"] or "")
 
 
 def shadowed_by_moodle(rows: list[sqlite3.Row]) -> set[int]:
-    """Moodle'da notlanmış aynı türde (ve numara tutuyorsa aynı numarada) kalemi olan STARS notları."""
-    moodle = [_key(r) for r in rows if r["source"] == "moodle" and r["item_type"] != "course" and _graded(r)]
-    out = set()
-    for r in rows:
-        if r["source"] != "stars" or not _graded(r):
-            continue
-        cat, num = _key(r)
-        if cat is None:
-            continue
-        if any(mc == cat and (mn == num or mn is None or num is None) for mc, mn in moodle):
-            out.add(int(r["id"]))
-    return out
+    """Moodle'da aynı not olarak eşleşen (skor ≥ grade_match.SHADOW_MIN) STARS not kalemlerinin id'leri."""
+    return set(grade_match.shadowed_ids(rows))
+
+
+def reconcile_grade_events(store: Store, course_ids: list[int] | None = None) -> int:
+    """Gölgelenen STARS notlarının mevcut not olaylarını `duplicate_of` ile işaretler (sync sonunda).
+
+    Moodle notu STARS kopyasından sonra gelirse STARS olayı zaten yazılmıştır; burada işaretlenir ve
+    artık "önemli" sayılmaz. Eşleşme bozulursa (ör. Moodle notu kaldırıldı) işaret kalkar. Dönüş: değişen satır.
+    """
+    conn = store.conn
+    if course_ids is None:
+        course_ids = [int(r[0]) for r in conn.execute(
+            "SELECT DISTINCT course_id FROM grades WHERE source = 'stars' AND course_id IS NOT NULL")]
+    changed = 0
+    for cid in course_ids:
+        shadows = grade_match.shadowed_ids(read.grades(conn, cid))
+        for r in conn.execute(
+                """SELECT id, entity_id, duplicate_of FROM changes WHERE entity = 'grade' AND source = 'stars'
+                   AND course_id = ? AND kind IN ('grade_posted', 'grade_changed')""", (cid,)).fetchall():
+            m = shadows.get(int(r["entity_id"]))
+            want = m.moodle_id if m else None
+            if r["duplicate_of"] != want:
+                conn.execute("UPDATE changes SET duplicate_of = ? WHERE id = ?", (want, r["id"]))
+                changed += 1
+    return changed
 
 
 def _pct(x: float) -> str:
@@ -78,7 +94,8 @@ def ungraded_components(store: Store, course: read.CourseRef, rows: list[sqlite3
 
 def course_grades(store: Store, course: read.CourseRef, tz: str, *, graded_only: bool = False) -> dict[str, Any]:
     rows = read.grades(store.conn, course.id)
-    hidden = shadowed_by_moodle(rows)
+    matches = grade_match.match_rows(rows)
+    hidden = {sid for sid, m in matches.items() if m.shadow}
     total = next((r for r in rows if r["item_type"] == "course" and r["source"] == "moodle"), None)
     items = [r for r in rows if r["item_type"] != "course" and int(r["id"]) not in hidden
              and (_graded(r) or not graded_only)]
@@ -93,7 +110,19 @@ def course_grades(store: Store, course: read.CourseRef, tz: str, *, graded_only:
         "items": views,
         "course_total": grade_view(total, tz, with_course=False) if total is not None else None,
         "stars_shadowed": [r["title"] for r in rows if int(r["id"]) in hidden],
+        "stars_shadowed_items": [_shadow_view(r, matches[int(r["id"])], tz) for r in rows if int(r["id"]) in hidden],
+        "match_suggestions": [_shadow_view(r, m, tz, key="possible_duplicate_of") | {"warning": (
+            "STARS kalemi Moodle'daki bir notla eşleşiyor olabilir ama emin değilim; iki kez sayılmış olabilir.")}
+            for r in rows if (m := matches.get(int(r["id"]))) is not None and not m.shadow],
     }
+
+
+def _shadow_view(row: sqlite3.Row, m: grade_match.Match, tz: str, *, key: str = "shadowed_by") -> dict[str, Any]:
+    v = grade_view(row, tz, with_course=False)
+    return {"id": v["id"], "untrusted_title": v["untrusted_title"], "grade": v["grade"],
+            "grade_value": v.get("grade_value"), "range": v["range"],
+            "untrusted_feedback": v.get("untrusted_feedback"), key: m.moodle_id,
+            "untrusted_shadowed_by_title": m.moodle_title, "match_score": m.score, "match_reasons": m.reasons}
 
 
 def build_grades(store: Store, now: datetime, tz: str, course: read.CourseRef | None = None,

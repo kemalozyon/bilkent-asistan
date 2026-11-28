@@ -31,7 +31,7 @@ def seed(store):
                    None if raw is None else str(raw), rng, pct))
 
     g("moodle", "CTIS 359", "Quiz 1", "mod", 30, "0–100", "30.00 %")   # Moodle'da da var → STARS gizlenir
-    g("stars", "CTIS 359", "Quiz", "QME", 34.5, "0–100")
+    g("stars", "CTIS 359", "Quiz", "QME", 30, "0–100")       # aynı değer, tek quiz → aynı not
     g("stars", "CTIS 359", "Midterm", "MDT", 70, "0–100")               # Moodle'da yok → kalır
     g("moodle", "COMD 358", "HW1 - Elevator Pitch", "mod", 4.5, "0–5", "90.00 %")
     g("moodle", "COMD 358", "HW2 - CV", "mod", None, "0–100")

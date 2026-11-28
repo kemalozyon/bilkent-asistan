@@ -123,6 +123,13 @@ def run_sync(settings: Settings, *, secrets: SecretStore, http_factory: Callable
         if mail:
             _sync_mail(settings, store, secrets, out, clock, imap_factory)
 
+        if out.results:
+            # Moodle notu STARS kopyasından sonra geldiyse eski STARS olayı yinelenen olarak işaretlenir (madde 1).
+            from bilkent_asistan.services.grades import reconcile_grade_events
+
+            with store.transaction():
+                reconcile_grade_events(store)
+
         if notifier is not None and settings.notify.enabled:
             out.notified = notify_changes(store, notifier, clock(), settings.timezone)
             _notify_login_needed(settings, store, notifier, clock())

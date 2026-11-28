@@ -486,7 +486,7 @@ class Store:
             "SELECT 1 FROM grades WHERE source = ? AND course_id = ? LIMIT 1", (source, course_id)
         ).fetchone() is not None
 
-    def upsert_grade(self, rec: GradeRecord, now: str, *, baseline: bool) -> str:
+    def upsert_grade(self, rec: GradeRecord, now: str, *, baseline: bool, record_event: bool = True) -> str:
         """Not kalemini ekler ya da günceller.
 
         Dönüş: 'new' (yeni kalem, not yok ya da baseline), 'posted' (not göründü),
@@ -494,8 +494,10 @@ class Store:
 
         `grade_seen_at` notun öğrenciye görünür olduğu andır: baseline'da kaynağın
         notlama zamanı (graded_at), sonrasında notun ilk görüldüğü ya da değiştiği
-        sync anı. Not kaybolursa (gizlendi) NULL olur.
+        sync anı. Not kaybolursa (gizlendi) NULL olur. `record_event=False`: kayıt güncellenir ama değişiklik
+        olayı yazılmaz (ör. Moodle'daki aynı notun STARS kopyası).
         """
+        quiet = baseline or not record_event   # değişiklik olayı yazılmayacak
         new_hash = _grade_hash(rec)
         old = self.conn.execute(
             """SELECT id, grade_raw, grade_text, grade_seen_at, content_hash, removed_at
@@ -516,7 +518,8 @@ class Store:
                 (*cols, rec.source, rec.external_id, seen_at, int(baseline), new_hash, now, now),
             )
             if rec.has_grade and not baseline:
-                self._grade_change(rec, int(cur.lastrowid), now, "grade_posted")
+                if not quiet:
+                    self._grade_change(rec, int(cur.lastrowid), now, "grade_posted")
                 return "posted"
             return "new"
 
@@ -539,10 +542,10 @@ class Store:
         if old["removed_at"] is not None:
             return "restored"
         if rec.has_grade and not old_had:
-            if not baseline:
+            if not quiet:
                 self._grade_change(rec, int(old["id"]), now, "grade_posted")
             return "posted"
-        if rec.has_grade and grade_changed and not baseline:
+        if rec.has_grade and grade_changed and not quiet:
             self._grade_change(rec, int(old["id"]), now, "grade_changed",
                                old={"grade": old["grade_text"], "grade_raw": old["grade_raw"]})
         return "unchanged" if new_hash == old["content_hash"] else "updated"

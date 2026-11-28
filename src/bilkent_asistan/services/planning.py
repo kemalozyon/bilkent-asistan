@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from bilkent_asistan import grade_match
 from bilkent_asistan.services.common import item_view
 from bilkent_asistan.services.stars import WEEKDAYS_TR, day_blocks, hours_value
 from bilkent_asistan.services.syllabus_rules import parse_attendance, parse_points
@@ -262,29 +263,18 @@ def conflict_text(c: dict[str, Any]) -> str:
 
 # -- not hesabı -----------------------------------------------------------------------------------
 
-_CATEGORIES = (  # sıra önemli: özel olan önce
-    ("lab quiz", r"lab\s*quiz"), ("lab exam", r"lab\s*exam"), ("lab project", r"lab\s*project"),
-    ("final", r"\bfinal\b"), ("midterm", r"mid\s*-?term|\bvize\b"), ("quiz", r"quiz|\bqme\b"),
-    ("homework", r"\bhw\b|hw\s*\d|homework|ödev|assignment"), ("participation", r"participation|performance|katılım"),
-    ("project", r"project|proje"), ("essay", r"essay"), ("video", r"video"), ("report", r"report|rapor"),
-    ("presentation", r"presentation|pitch|sunum"),
-)
+_CATEGORIES = grade_match.KINDS  # tek kaynak: STARS↔Moodle eşleştirmesiyle aynı türler
 
 
 _MULTI = re.compile(r"(?i)\band\b|&|\b(?:assignments|homeworks|quizzes|quizes|labs|exams|tests|projects|reports)\b")
 
 
 def _category(text: str) -> str | None:
-    t = text.casefold()
-    for name, pattern in _CATEGORIES:
-        if re.search(pattern, t):
-            return name
-    return None
+    return grade_match.kind_of(text)
 
 
 def _number(text: str) -> int | None:
-    m = re.search(r"(\d+)\s*$|(?:quiz|hw|homework|midterm|lab\s*quiz)\s*-?\s*(\d+)", text.casefold())
-    return int(next(g for g in m.groups() if g)) if m else None
+    return grade_match.number_of(text)
 
 
 def _percent(row: Any) -> float | None:
@@ -398,7 +388,7 @@ def _evaluate(comps_in: list[dict[str, Any]], grades: list[Any], manual: dict[in
         pct = _percent(g)
         if pct is None:
             continue
-        cat = _category(f"{g['title']} {g['item_type'] or ''}")
+        cat = grade_match.norm_kind(g["title"], g["item_type"])
         num = _number(g["title"])
         hi = _range_hi(g)
         best: tuple[float, dict[str, Any] | None, int | None] = (0.0, None, None)
@@ -535,11 +525,13 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
     """
     conn = store.conn
     sets = weight_sets(conn, course.id)
+    shadowed = grade_match.shadowed_ids(read.grades(conn, course.id))
     grades = [g for g in conn.execute(
-        """SELECT source, title, item_type, module, grade_raw, percentage_text, range_text, weight_text FROM grades
+        """SELECT id, source, title, item_type, module, grade_raw, percentage_text, range_text, weight_text
+           FROM grades
            WHERE course_id = ? AND removed_at IS NULL AND grade_raw IS NOT NULL
              AND COALESCE(item_type, '') NOT IN ('course', 'category') ORDER BY (source = 'moodle') DESC, id""",
-        (course.id,))]
+        (course.id,)) if int(g["id"]) not in shadowed]  # STARS kopyası iki kez sayılmasın
     total = conn.execute(
         """SELECT grade_raw, percentage_text, range_text FROM grades WHERE course_id = ? AND source = 'moodle'
              AND item_type = 'course' AND removed_at IS NULL""", (course.id,)).fetchone()

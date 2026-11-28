@@ -385,13 +385,17 @@ TOOLS = (
         name="list_grades",
         description=("Bir dersin notları: Moodle not defteri (notu, aralığı, yüzdesi, ağırlığı, hocanın "
                      "yorumu, ders toplamı) ve Moodle'da karşılığı olmayan STARS notları; her kalemde 'source'. "
-                     "Moodle esastır: aynı kalem iki yerde varsa STARS'ınki gizlenir (stars_shadowed). "
+                     "Moodle esastır: aynı not iki yerde varsa (tür+numara, STARS açıklaması↔Moodle başlığı, aynı "
+                     "aralık/değer skoruyla eşleşir) STARS'ınki gizlenir: stars_shadowed (başlıklar) ve "
+                     "stars_shadowed_items (shadowed_by: Moodle kaleminin id'si, match_score, match_reasons). "
+                     "Emin olunamayan eşleşmeler gizlenmez, match_suggestions'da uyarıyla döner. "
                      "Değerler kaynağın gösterdiği gibidir."),
         params=RequiredCourseArg, handler=list_grades, level=Level.READ,
     ),
     Tool(
         name="list_recent_grades",
-        description="Son `days` günde girilen (görünür hale gelen) notlar, en yeniden eskiye.",
+        description=("Son `days` günde girilen (görünür hale gelen) notlar, en yeniden eskiye. Moodle'daki aynı notun "
+                     "STARS kopyası listelenmez."),
         params=RecentGradesArgs, handler=list_recent_grades, level=Level.READ,
     ),
     Tool(
