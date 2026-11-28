@@ -431,7 +431,9 @@ TOOLS = (
         name="list_changes",
         description=("Sync'lerin yakaladığı değişiklikler, derse göre: yeni ödev/quiz/duyuru/dosya, "
                      "son tarihi değişen (eski ve yeni tarih), kaldırılan, girilen ya da değişen not. "
-                     "'important' alanı kullanıcının bir şey yapması gerekebilecekleri işaretler. "
+                     "'important' alanı kullanıcının bir şey yapması gerekebilecekleri işaretler: son tarih "
+                     "değişikliği ancak en az 30 dk öne çekildiyse ya da en az 24 saat değiştiyse önemlidir (küçük "
+                     "kaymalar kayıtlıdır, important=false); duplicate_of: Moodle'daki aynı notun STARS kopyası. "
                      "'Son bakıştan beri ne değişti' için unseen_only=true."),
         params=ChangesArgs, handler=list_changes, level=Level.READ,
     ),

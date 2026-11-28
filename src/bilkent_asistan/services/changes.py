@@ -12,6 +12,9 @@ import sqlite3
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
+
+from bilkent_asistan.config import DEFAULT_TIMEZONE
 
 from bilkent_asistan.services.common import course_label, local_time
 from bilkent_asistan.store import read
@@ -19,6 +22,9 @@ from bilkent_asistan.store.repo import Store
 from bilkent_asistan.timeutil import from_iso, to_iso
 
 DEADLINE_KINDS = ("assignment", "quiz", "exam")
+# Son tarih değişikliği ancak şu kadar öne çekildiyse ya da (ileri/geri) şu kadar değiştiyse önemlidir (madde 8).
+DUE_EARLIER_IMPORTANT = timedelta(minutes=30)
+DUE_SHIFT_IMPORTANT = timedelta(hours=24)
 NEWS_KINDS = (*DEADLINE_KINDS, "announcement")
 DEFAULT_DAYS = 14
 PER_COURSE = 10
@@ -38,6 +44,23 @@ def _in_future(iso: str | None, now: datetime) -> bool:
     return bool(iso) and from_iso(iso) >= now  # type: ignore[arg-type]
 
 
+def _normalized_due(iso: str, tz: str) -> datetime:
+    """Yerel 00:00 bir önceki günün 23:59'u sayılır: "ertesi gün 00:00" ↔ "23:59" farkı bir dakikadır, gün değil."""
+    local = from_iso(iso).astimezone(ZoneInfo(tz))
+    if (local.hour, local.minute) == (0, 0):
+        local -= timedelta(minutes=1)
+    return local
+
+
+def due_shift_important(old: str | None, new: str | None, tz: str = DEFAULT_TIMEZONE) -> bool:
+    """Son tarih eklendi/kaldırıldı, en az DUE_EARLIER_IMPORTANT öne çekildi ya da en az DUE_SHIFT_IMPORTANT
+    değişti mi. Daha küçük kaymalar (10:00 → 10:05, 00:00 → 23:59) kaydedilir ama önemli değildir."""
+    if not old or not new:
+        return old != new
+    delta = _normalized_due(new, tz) - _normalized_due(old, tz)
+    return -delta >= DUE_EARLIER_IMPORTANT or abs(delta) >= DUE_SHIFT_IMPORTANT
+
+
 def is_important(row: sqlite3.Row, now: datetime) -> bool:
     kind, item_kind = row["kind"], row["item_kind"]
     if "duplicate_of" in row.keys() and row["duplicate_of"] is not None:  # noqa: SIM118
@@ -48,7 +71,8 @@ def is_important(row: sqlite3.Row, now: datetime) -> bool:
     if kind == "new":
         return item_kind in NEWS_KINDS
     if kind == "due_changed":
-        return item_kind in DEADLINE_KINDS
+        return item_kind in DEADLINE_KINDS and due_shift_important(_json(row["old"]).get("due_at"),
+                                                                     _json(row["new"]).get("due_at"))
     if kind == "removed":
         return item_kind in DEADLINE_KINDS and _in_future(_json(row["old"]).get("due_at"), now)
     if kind == "restored":
