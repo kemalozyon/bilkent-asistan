@@ -344,6 +344,13 @@ def _limit_line(e: dict[str, Any]) -> str:
     return f"    {_STATUS_MARK.get(e['status'], ' '):<2} {scope}: {rule} → {cons} · {tail} [{e['rule_source']}]"
 
 
+def _condition_text(node: dict[str, Any]) -> str:
+    if "ref" in node:
+        return str(node["ref"])
+    word = {"and": " VE ", "or": " VEYA "}.get(node.get("op"), " ? ")
+    return "(" + word.join(_condition_text(t) for t in node.get("terms") or []) + ")"
+
+
 def render_attendance(d: dict[str, Any]) -> list[str]:
     out = ["Devam (STARS kayıtları, sınırlar syllabus'tan)"]
     for c in d["courses"]:
@@ -727,8 +734,11 @@ def render_grade(g: dict[str, Any]) -> list[str]:
                 continue
             mark = {"met": "✓", "pending": "!", "unreachable": "✗"}[p["status"]]
             comps = f" ({', '.join(p['components'])})" if p["components"] else ""
+            avg = (f", notlanmışların ortalaması %{p['current_average']:g}"
+                   if p.get("current_average") is not None else "")
             out.append(f"  {mark} {when} {p['threshold']}/{p['out_of']}{comps}: şu an {p['current_points']:g}, "
-                       f"kalan en çok {p['remaining_before_deadline']:g} [{p['basis']}, {p['rule_source']}]")
+                       f"kalan en çok {p['remaining_before_deadline']:g}{avg} "
+                       f"[{p.get('basis_label') or p['basis']}, {p['rule_source']}]")
         if fz.get("points_rules"):
             pass
         elif "points_needed" in fz:
@@ -741,5 +751,8 @@ def render_grade(g: dict[str, Any]) -> list[str]:
         if fz.get("attendance"):
             a = fz["attendance"]
             out.append(f"  {'!' if a['warn'] else '✓'} devam: {attendance_warning_text(a).split(': ', 1)[1]}")
+        if fz.get("condition"):
+            terms = ", ".join(f"{k}={v['status']}" for k, v in fz["terms"].items())
+            out.append(f"  FZ koşulu: {_condition_text(fz['condition'])} → {fz['status']} ({terms})")
     out += ["", g["note"]]
     return out

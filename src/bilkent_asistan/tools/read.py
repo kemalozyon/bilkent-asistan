@@ -456,7 +456,11 @@ TOOLS = (
                      "finalden gereken not (needed_final_if_rest_at_avg); 0–100'e kesilir, already_secured / "
                      "unreachable / final_above_100 bayrakları. Hesap Moodle 'Ders toplamı' ile doğrulanır "
                      "(`course_total_check`, `warnings`). FZ: fz.points_rules her eşiği değerlendirir (threshold, "
-                     "current_points, remaining_before_deadline, status). Sayıları aynen aktar, kendin hesaplama; "
+                     "measure accumulated_points|average_of_graded|both, current_points, current_average, "
+                     "remaining_before_deadline, status, basis = yapılan hesap). fz.condition FZ'nin hata cinsinden "
+                     "mantık ağacıdır ({op: and|or|unknown, terms} / {ref: 'attendance:<scope>[:<kind>]' | "
+                     "'points:<n>'}); fz.terms her terimin durumu, fz.status ok|pending|at_risk|failed|unknown "
+                     "(bilinmeyen terim sonucu değiştirebiliyorsa unknown). Sayıları aynen aktar, kendin hesaplama; "
                      "not eşleştirmesi başlıktan tahmindir, 'note' ve 'warnings'i söyle."),
         params=GradeArgs, handler=calc_needed_grade, level=Level.READ,
     ),

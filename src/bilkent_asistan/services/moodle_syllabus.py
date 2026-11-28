@@ -14,7 +14,7 @@ from pathlib import Path
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from bilkent_asistan.services.syllabus_rules import RuleSet, parse_rules, text_hash
+from bilkent_asistan.services.syllabus_rules import RULES_VERSION, RuleSet, parse_rules, text_hash
 from bilkent_asistan.services.syllabus_weights import ExtractError, file_text
 
 if TYPE_CHECKING:
@@ -116,7 +116,7 @@ def refresh_syllabi(store: Store, now: str, *, baseline: bool,
         h = text_hash(text)
         prev = conn.execute("SELECT * FROM moodle_syllabus WHERE course_id = ?", (c["id"],)).fetchone()
         if prev is not None and prev["fingerprint"] == fingerprint and prev["text_hash"] == h \
-                and prev["item_id"] == f["id"]:
+                and prev["item_id"] == f["id"] and (prev["rules_version"] or 0) >= RULES_VERSION:
             continue
         if status != "ok":
             rules, st, method, note = None, "unreadable", None, f"dosyanın metni çıkarılamadı ({status})"
@@ -130,12 +130,13 @@ def refresh_syllabi(store: Store, now: str, *, baseline: bool,
             method, note = rs.method if rs.method in ("kural", "model") else "kural", rs.note
         conn.execute(
             """INSERT INTO moodle_syllabus(course_id, item_id, file_name, fingerprint, text_hash, status, method,
-                                           rules, note, parsed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                           rules, note, parsed_at, rules_version)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(course_id) DO UPDATE SET item_id = excluded.item_id, file_name = excluded.file_name,
                  fingerprint = excluded.fingerprint, text_hash = excluded.text_hash, status = excluded.status,
                  method = excluded.method, rules = excluded.rules, note = excluded.note,
-                 parsed_at = excluded.parsed_at""",
-            (c["id"], f["id"], f["title"], fingerprint, h, st, method, rules, note, now))
+                 parsed_at = excluded.parsed_at, rules_version = excluded.rules_version""",
+            (c["id"], f["id"], f["title"], fingerprint, h, st, method, rules, note, now, RULES_VERSION))
         counts["syllabi_parsed"] += 1
         if prev is not None and not baseline and prev["text_hash"] != h:
             store.record_change(now, source="moodle", entity="item", entity_id=int(f["id"]), course_id=int(c["id"]),

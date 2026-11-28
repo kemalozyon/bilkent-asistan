@@ -494,9 +494,21 @@ def _points_status(current: float, remaining: float | None, threshold: float) ->
     return "pending"
 
 
+_POINTS_TERM = {"met": "ok", "unreachable": "failed", "below": "at_risk"}
+
+
 def _fz_points(rules: list[tuple[Any, str]], rows: list[dict[str, Any]], comps: list[dict[str, Any]]
                ) -> list[dict[str, Any]]:
-    """FZ puan kurallarını gerçekten değerlendirir: {threshold, current_points, remaining_before_deadline, status}."""
+    """FZ puan kurallarını gerçekten değerlendirir.
+
+    Kuralın ölçüsü (`measure`, madde 4) açıktır: accumulated_points (birikmiş puan; "N/100 … weighted average"
+    ise sayılan bileşenlerin toplam ağırlığına göre 100'e ölçekli), average_of_graded (yalnızca notlanmış
+    bileşenlerin ağırlıklı ortalaması) ya da both (metin ikisine de uyuyor: ikisi de hesaplanır). `basis` yapılan
+    hesabı anlatır. `status` eski anlamıyla (met | unreachable | pending | below) kalır; `term_status` FZ
+    koşul ağacındaki terimin durumudur (ok | pending | at_risk | failed).
+    """
+    from bilkent_asistan.services.syllabus_rules import measure_of
+
     out = []
     for rule, source in rules:
         pairs = list(zip(comps, rows, strict=True))
@@ -508,31 +520,90 @@ def _fz_points(rules: list[tuple[Any, str]], rows: list[dict[str, Any]], comps: 
         cats = _rule_categories(rule.components)
         if cats:
             pre = [(c, r) for c, r in pre if c["category"] in cats]
-        weighted = bool(re.search(r"(?i)weighted\s+average", rule.raw_text or "")) or (cats and rule.out_of == 100)
+        measure = measure_of(rule)
+        scaled = bool(re.search(r"(?i)weighted\s+average", rule.raw_text or "")) or bool(cats and rule.out_of == 100)
         got = sum(r["points"] for _, r in pre)
         total_w = sum(float(c["weight"] or 0) for c, _ in pre)
         left_w = sum(float(c["weight"] or 0) * (1 - r["done_fraction"]) for c, r in pre)
-        entry: dict[str, Any] = {"kind": rule.kind, "threshold": hours_value(rule.threshold),
+        done = sum(float(c["weight"] or 0) * r["done_fraction"] for c, r in pre)
+        avg = 100 * got / done if done else None
+        entry: dict[str, Any] = {"kind": rule.kind, "measure": measure, "threshold": hours_value(rule.threshold),
                                  "out_of": hours_value(rule.out_of), "components": list(rule.components),
                                  "before": rule.before, "rule_source": source,
                                  "counted": [r["untrusted_name"] for _, r in pre]}
         if rule.kind == "min_average":
-            done = sum(float(c["weight"] or 0) * r["done_fraction"] for c, r in pre)
-            avg = 100 * got / done if done else None
-            entry.update({"current_average": None if avg is None else round(avg, 1),
-                          "status": "pending" if avg is None else ("met" if avg >= rule.threshold else "below")})
+            status = "pending" if avg is None else ("met" if avg >= rule.threshold else "below")
+            entry.update({"current_average": None if avg is None else round(avg, 1), "status": status,
+                          "term_status": _POINTS_TERM.get(status, "pending"), "basis_label": "ortalama",
+                          "basis": "notlanmış bileşenlerin ağırlıklı ortalaması (100 üzerinden)"})
+            out.append(entry)
+            continue
+        if scaled and total_w:
+            current, remaining = 100 * got / total_w, 100 * left_w / total_w
+            entry["basis_label"] = "birikmiş puan, 100'e ölçekli"
+            acc_basis = ("birikmiş ağırlıklı puan: sayılan bileşenlerden toplanan puan, bu bileşenlerin toplam "
+                         f"ağırlığına ({hours_value(round(total_w, 2))}) göre 100'e ölçekli")
         else:
-            if weighted and total_w:
-                # "N/100 points from the weighted average of …": bileşenlerin ağırlıklı ortalaması 100 üzerinden.
-                current = 100 * got / total_w
-                remaining = 100 * left_w / total_w
+            current, remaining = got, left_w
+            entry["basis_label"] = "toplanan puan"
+            acc_basis = "birikmiş puan: sayılan bileşenlerden toplanan ders puanı (ölçeklenmemiş)"
+        status = _points_status(current, remaining, rule.threshold)
+        entry.update({"current_points": round(current, 2), "remaining_before_deadline": round(remaining, 2),
+                      "status": status})
+        avg_basis = "current_average: yalnızca notlanmış bileşenlerin ağırlıklı ortalaması (100 üzerinden)"
+        if measure == "accumulated_points":
+            term = _POINTS_TERM.get(status, "pending")
+            entry["basis"] = acc_basis
+        elif measure == "average_of_graded":
+            term = "pending" if avg is None else ("ok" if avg >= rule.threshold else "at_risk")
+            entry["current_average"] = None if avg is None else round(avg, 1)
+            entry["basis"] = f"{avg_basis}; current_points: {acc_basis}"
+        else:   # both: birikmiş puan eşiği geçtiyse tamam, ulaşılamazsa düştü; arada ortalamaya bakılır
+            entry["current_average"] = None if avg is None else round(avg, 1)
+            entry["basis"] = (f"metin iki okumaya da uyuyor, ikisi de hesaplandı. current_points: {acc_basis}; "
+                              f"{avg_basis}")
+            if status in ("met", "unreachable"):
+                term = _POINTS_TERM[status]
             else:
-                current, remaining = got, left_w
-            entry.update({"current_points": round(current, 2), "remaining_before_deadline": round(remaining, 2),
-                          "status": _points_status(current, remaining, rule.threshold),
-                          "basis": "ağırlıklı ortalama (100 üzerinden)" if weighted and total_w else "toplanan puan"})
+                term = "pending" if avg is None or avg >= rule.threshold else "at_risk"
+        entry["term_status"] = term
         out.append(entry)
     return out
+
+
+_ATT_TERM = {"ok": "ok", "warning": "at_risk", "critical": "at_risk", "exceeded": "failed", "unknown": "unknown"}
+
+
+def _fz_condition(store: Store, course_id: int, u: Any, points: list[dict[str, Any]]) -> dict[str, Any]:
+    """FZ koşul ağacının (syllabus_rules.fz_condition) terimlerini değerlendirir (madde 4)."""
+    from bilkent_asistan.services.syllabus_rules import eval_condition, tree_refs
+
+    if not u.fz_condition:
+        return {}
+    summ = store.conn.execute("SELECT ratio FROM attendance_summary WHERE course_id = ?", (course_id,)).fetchone()
+    limits = course_attendance_limits(store, course_id, summ["ratio"] if summ else None)
+    terms: dict[str, dict[str, Any]] = {}
+    for ref in tree_refs(u.fz_condition):
+        if ref in terms:
+            continue
+        if ref.startswith("attendance:"):
+            _, scope, *kind = ref.split(":")
+            rows = [e for e in limits if e["scope"] == scope and (not kind or e["rule_kind"] == kind[0])]
+            st = rollup_status(rows)[0] if rows else "unknown"
+            terms[ref] = {"status": _ATT_TERM[st], "attendance_status": st}
+            if rows:
+                terms[ref]["can_still_miss"] = min((e["can_still_miss"] for e in rows
+                                                    if e["can_still_miss"] is not None), default=None)
+        else:
+            idx = int(ref.split(":")[1]) if ref.split(":")[1].isdigit() else 0
+            p = points[idx - 1] if 1 <= idx <= len(points) else None
+            terms[ref] = {"status": p["term_status"] if p else "unknown"}
+            if p is not None:
+                terms[ref].update({k: p[k] for k in ("threshold", "out_of", "current_points", "current_average")
+                                   if k in p})
+    return {"condition": u.fz_condition, "condition_source": u.fz_source,
+            "untrusted_condition_text": u.fz_condition_text, "terms": terms,
+            "status": eval_condition(u.fz_condition, {k: v["status"] for k, v in terms.items()})}
 
 
 def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float, ...] = DEFAULT_TARGETS
@@ -621,6 +692,8 @@ def build_grade_plan(store: Store, course: read.CourseRef, targets: tuple[float,
         fz["rule_source"] = first["rule_source"]
     if att is not None:
         fz["attendance"] = {k: v for k, v in att.items() if k != "limits"}
+    fz.update(_fz_condition(store, course.id, u, fz["points_rules"]))
+    warnings += [f"syllabus: {w}" for w in u.warnings]
     return {
         "course": course.label, "weights_source": chosen.source if chosen else "ağırlık yok",
         "rule_source": chosen.key if chosen else None,

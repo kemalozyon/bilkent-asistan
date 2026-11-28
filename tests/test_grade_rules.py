@@ -123,7 +123,11 @@ def test_min_average_rule_not_mixed_with_points(store):
 def test_ctis359_weighted_average_of_midterm_and_quizzes(store):
     plan = P.build_grade_plan(store, _ref(store, "CTIS 359"))
     [pts] = plan["fz"]["points_rules"]
-    assert pts["components"] == ["midterm", "quizzes"] and pts["basis"].startswith("ağırlıklı")
+    assert pts["components"] == ["midterm", "quizzes"]
+    # "collect … 25/100 points from the weighted average": iki okuma da hesaplanır, etiket hesabı anlatır (madde 4)
+    assert pts["measure"] == "both" and pts["basis_label"] == "birikmiş puan, 100'e ölçekli"
+    assert "100'e ölçekli" in pts["basis"] and "ortalaması" in pts["basis"]
+    assert pts["current_average"] == 34.5
     # Quiz 1 = 34.5 (10 puanlık) → 3.45 puan; midterm+quiz toplam ağırlığı 55 → 100 üzerinden 6.27.
     assert pts["current_points"] == round(100 * 3.45 / 55, 2)
     assert set(pts["counted"]) == {"Quiz 1", "Quiz 2", "Midterm"}
