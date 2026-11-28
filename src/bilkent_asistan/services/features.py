@@ -50,7 +50,8 @@ DATA_SOURCES: list[dict[str, Any]] = [
               "katılımcı sayıları (rol başına)", "gruplarım",
               "syllabus dosyası: sync'te ayrıştırılır (ağırlıklar, devam ve FZ puan kuralları); kurallar için "
               "STARS'tan önce gelir, değişince syllabus_changed"]},
-    {"source": "STARS", "status": "açık (elle giriş; oturum 1 saatten kısa, arka plan yalnızca taze girişle okur)",
+    {"source": "STARS", "status": "açık (elle ya da [stars] auto_login ile otomatik giriş; oturum 1 saatten kısa, "
+                                   "arka plan yalnızca taze girişle okur)",
      "data": ["GPA, CGPA, standing, dönem dönem GPA ve harf notları", "sınav takvimi (gerçek başlangıç, derslik)",
               "not kayıtları", "devam kayıtları ve STARS devam oranı",
               "haftalık ders programı", "ders adları, şubeler, kredi/ECTS ve ders türü",
@@ -67,8 +68,14 @@ DATA_SOURCES: list[dict[str, Any]] = [
               "ilk sync son 30 gün, sonra yalnızca yeni mailler"]},
 ]
 
+STARS_LOGIN_MANUAL = ("STARS'a araç kendisi giriş yapmaz ([stars] auto_login kapalı): giriş penceresinde şifre ve "
+                      "kodu kullanıcı girer; okumalar yalnızca GET.")
+STARS_LOGIN_AUTO = ("STARS otomatik girişi açık ([stars] auto_login): oturum bitince araç keychain'deki şifreyle ve okul "
+                    "mailine gelen kodla kendisi giriş yapar (arka planda günde en çok bir kez; şifre reddedilirse "
+                    "durur); okumalar yalnızca GET.")
+STARS_LOGIN_UNKNOWN = "STARS girişi ayara bağlıdır ([stars] auto_login); okumalar yalnızca GET."
+
 LIMITS = [
-    "STARS'a araç kendisi giriş yapmaz: giriş penceresinde şifre ve kodu kullanıcı girer; okumalar yalnızca GET.",
     "Moodle'a tek yazma: onaylı ödev teslimi (her seferinde tam plan + onay; foruma yazmaz, mesaj göndermez).",
     "Süreli ödevler buradan teslim edilmez (Moodle sayacını başlatmamak için).",
     "Not hesabı (`bilkent grade`) bizim hesabımızdır: syllabus ağırlıkları + tahminle eşleşen notlar (her eşleşmede güven ve gerekçe; elle: `--map`). Syllabus'ta harf tablosu varsa (ör. '70-74 B') hedefler harf olarak verilebilir ve varsayılan hedefler harf sınırlarıdır; yoksa hedefler yüzdedir. Sınır puanının hangi harfe dahil olduğu yazmıyorsa alt sınır dahil sayılır (boundary_rule).",
@@ -81,7 +88,8 @@ LIMITS = [
 ]
 
 
-def build_features(tools: Iterable[Any], live: set[str] | frozenset[str] = frozenset()) -> dict[str, Any]:
+def build_features(tools: Iterable[Any], live: set[str] | frozenset[str] = frozenset(), *,
+                   stars_auto_login: bool | None = None) -> dict[str, Any]:
     """`tools`: bu istemcide çağrılabilen tool'lar (ad + açıklama taşıyan nesneler; registry ya da MCP listesi).
 
     `live`: Moodle'a canlı giden tool adları. Sınırlar metnindeki canlı tool listesi de buradan üretilir.
@@ -89,7 +97,9 @@ def build_features(tools: Iterable[Any], live: set[str] | frozenset[str] = froze
     tools = list(tools)
     names = {t.name for t in tools}
     live_names = sorted(t.name for t in tools if t.name in live or getattr(t, "live", False))
-    limits = [*LIMITS, "Moodle'a canlı giden tool'lar: " + (", ".join(live_names) or "yok")
+    # Giriş metni gerçek ayardan (madde 11e): sabit "araç giriş yapmaz" cümlesi otomatik girişle çelişiyordu.
+    login = {True: STARS_LOGIN_AUTO, False: STARS_LOGIN_MANUAL}.get(stars_auto_login, STARS_LOGIN_UNKNOWN)
+    limits = [login, *LIMITS, "Moodle'a canlı giden tool'lar: " + (", ".join(live_names) or "yok")
               + "; geri kalan her şey lokal depodan."]
     if "submit_assignment" not in names:
         limits.append("Ödev teslimi bu istemcide yok (submit_assignment yalnızca terminalde `bilkent submit` / "

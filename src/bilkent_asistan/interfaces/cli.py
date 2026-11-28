@@ -432,6 +432,9 @@ def sync(
         False, "--background",
         help="Arka plan işi için: ekrana bir şey basmaz, sonucu ~/.bilkent-asistan/logs/sync.log'a yazar.",
     ),
+    stars_next: bool = typer.Option(
+        False, "--stars-next", hidden=True,
+        help="Arkasından `bilkent stars sync` çalışacak (MCP sync source=all): 'stars sync çalıştır' ipucu basılmaz."),
 ) -> None:
     """Moodle'ı ve (kayıtlı oturum varsa) STARS'ı okuyup lokal depoya yazar. Model gerektirmez.
 
@@ -496,7 +499,7 @@ def sync(
         typer.echo(f"  {label}: {parts}")
     for err in result.errors:
         typer.echo(f"  {FAIL} {err}")
-    _echo_stars(outcome, settings)
+    _echo_stars(outcome, settings, stars_next=stars_next)
     _echo_mail(outcome)
     _echo_unseen_hint(settings)
     _echo_schedule_hint(settings)
@@ -538,10 +541,12 @@ def _log_stars(outcome) -> None:
         log.warning("stars: %s", problem)
 
 
-def _echo_stars(outcome, settings: Settings) -> None:
+def _echo_stars(outcome, settings: Settings, *, stars_next: bool = False) -> None:
     res = outcome.results.get("stars")
     if res is None:
         reason = outcome.skipped.get("stars") or outcome.problems.get("stars")
+        if stars_next and reason in ("session_old", "fresh", "no_session"):
+            return   # STARS adımı hemen ardından ayrıca çalışıyor (madde 11e)
         if reason and reason != "off":
             typer.echo(f"- STARS: {_STARS_SKIP_TR.get(reason, reason)}")
         return
@@ -1549,7 +1554,8 @@ def _mail_setup(settings: Settings) -> None:
 @app.command()
 def features() -> None:
     """Asistanın neler yapabildiği: komutlar, tool'lar, veri kaynakları, sınırlar."""
-    _echo_lines(render_features(build_features(build_registry().visible())))
+    _echo_lines(render_features(build_features(build_registry().visible(),
+                                               stars_auto_login=load_settings().stars.auto_login)))
 
 
 schedule_app = typer.Typer(help="Arka plan sync'i ve sabah özeti (macOS launchd, Windows Görev Zamanlayıcı, "
@@ -2129,7 +2135,8 @@ def api(
                                                  window=timedelta(minutes=MCP_WINDOW_MINUTES),
                                                  unlimited_downloads=True),
                                download_root=settings.download_dir, app_home=settings.home,
-                               push_draft=_draft_pusher(settings, store))
+                               push_draft=_draft_pusher(settings, store),
+                               stars_auto_login=settings.stars.auto_login)
 
         serve(settings, make_ctx, port=port, watch_parent=watch_parent)
 
@@ -2257,7 +2264,7 @@ def ask(question: str = typer.Argument(..., help="Soru, ör. \"Bu hafta ne var?\
                           live=_live_moodle(settings, store, stack),
                           download_root=settings.download_dir, app_home=settings.home,
                           confirm=_CliConfirm(settings.timezone) if interactive else None,
-                          push_draft=_draft_pusher(settings, store))
+                          push_draft=_draft_pusher(settings, store), stars_auto_login=settings.stars.auto_login)
         # DRAFT (yalnızca lokal taslak) her oturumda açık; WRITE yalnızca onay sorulabilen terminalde.
         registry = build_registry(Level.WRITE if interactive else Level.DRAFT)
         agent = Agent(model, registry, ctx, on_event=_print_event,

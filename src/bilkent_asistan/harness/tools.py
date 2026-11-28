@@ -55,6 +55,8 @@ class ToolContext:
     confirm: ConfirmUI | None = None
     # Taslakların kaydında yazar: 'ajan' (bilkent ask) ya da 'mcp' (MCP istemcisi).
     client: str = "ajan"
+    # `[stars] auto_login` (list_features'ın STARS giriş metni gerçek ayardan üretilsin diye). None = bilinmiyor.
+    stars_auto_login: bool | None = None
     # `[mail] server_drafts = true` ise taslağı sunucudaki Drafts klasörüne yazan çağrı (IMAP APPEND,
     # gönderme yok). Taslak id'si alır, durum sözlüğü döner. None = yalnızca lokal taslak.
     push_draft: Callable[[int], dict[str, Any]] | None = None

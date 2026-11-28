@@ -563,7 +563,7 @@ def build_registry(ceiling: Level = Level.READ) -> Registry:
         live = {t.name for t in reg.visible() if t.live}
         tools = ctx.feature_tools if ctx.feature_tools is not None else reg.visible()
         return {"now_local": common.envelope(ctx.store, ctx.clock(), ctx.tz)["now_local"],
-                "client": ctx.client, **build_features(tools, live=live)}
+                "client": ctx.client, **build_features(tools, live=live, stars_auto_login=ctx.stars_auto_login)}
 
     reg.register(Tool(
         name="list_features",

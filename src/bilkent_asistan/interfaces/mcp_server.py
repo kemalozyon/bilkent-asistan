@@ -83,7 +83,8 @@ SYNC_TOOL = McpTool(
                   "properties": {"source": {"type": "string", "enum": ["stars", "moodle", "all"],
                                             "default": "stars"}}},
 )
-SYNC_ARGS = {"stars": [["stars", "sync"]], "moodle": [["sync"]], "all": [["sync"], ["stars", "sync"]]}
+SYNC_ARGS = {"stars": [["stars", "sync"]], "moodle": [["sync"]],
+             "all": [["sync", "--stars-next"], ["stars", "sync"]]}   # ikinci adım STARS: ilki ipucu basmaz
 SYNC_TIMEOUT = 300
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 Syncer = Callable[[str], Awaitable[dict[str, Any]]]
