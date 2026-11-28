@@ -41,6 +41,18 @@ def test_rules():
     assert compact("get_week", err) == err
 
 
+def test_get_week_constant_notes_move_to_description():
+    from bilkent_asistan.i18n import t
+    from bilkent_asistan.interfaces.compact import description
+
+    fixed = [t("week.note.course_sources"), t("week.note.from_mail")]
+    out = compact("get_week", {"notes": ["9 kaydın zamanı bilinmiyor", *fixed]})
+    assert out["notes"] == ["9 kaydın zamanı bilinmiyor"]          # dinamik not kalır
+    assert "notes" not in compact("get_week", {"notes": fixed})
+    assert all(n in description("get_week", "x") for n in fixed)
+    assert t("week.note.from_mail", lang="en") in description("get_week", "x", "en")
+
+
 def test_list_changes_drops_repeated_course_and_urls():
     body = {"groups": [{"course": "COMD 358", "items": [
         {"id": 1, "course": "COMD 358", "entity": "item", "item_kind": "assignment", "important": False,

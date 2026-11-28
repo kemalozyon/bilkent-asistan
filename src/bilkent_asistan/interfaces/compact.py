@@ -5,8 +5,9 @@ Compact modda (yalnızca MCP; CLI ve masaüstü API'si değişmez):
 - `freshness` yalnızca bir kaynak eskiyse (stale, son deneme başarısız, giriş gerekli) ya da tool `sync_status`
   ise tam döner; diğer durumlarda tek alan: `fresh: true`.
 - Deprecated alanlar çıkar (DEPRECATED).
-- Değişmeyen açıklama notları yanıttan tool açıklamasına taşınır (CONSTANT_NOTES; yalnızca metin sabitle
-  birebir aynıysa çıkarılır, dinamik notlar kalır).
+- Değişmeyen açıklama notları yanıttan tool açıklamasına taşınır (CONSTANT_NOTES; get_week `notes`
+  listesindeki katalog notları CATALOG_NOTES; yalnızca metin sabitle birebir aynıysa çıkarılır, dinamik notlar
+  kalır).
 - Yinelenen ya da başka tool'la alınabilen ayrıntılar kısalır (TRIM): liste tool'larında Moodle bağlantısı
   (`url`; get_item'da kalır), grup başlığında zaten olan ders adı, bileşen satırında matched_items'ta zaten
   olan eşleşme gerekçesi (güveni yüksek/elle eşleşmede gerekçe), türden belli olan Moodle modül adı, puan
@@ -20,6 +21,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from bilkent_asistan.i18n import t
 from bilkent_asistan.services.grades import NOTE as GRADES_NOTE
 from bilkent_asistan.services.planning import GRADE_PLAN_NOTE
 from bilkent_asistan.services.stars import ATTENDANCE_LIMIT_NOTE, ATTENDANCE_NOTE, ATTENDANCE_STATUS_NOTE
@@ -48,6 +50,12 @@ def _constant_notes() -> dict[str, list[tuple[str, str]]]:
         "list_upcoming": [("mail_note", MAIL_NOTE)],
         "list_grades": [("note", GRADES_NOTE)],
     }
+
+
+# tool → [(liste, katalog anahtarı)]: listedeki sabit metinli notlar (yanıtın dilinde karşılaştırılır)
+CATALOG_NOTES: dict[str, list[tuple[str, str]]] = {
+    "get_week": [("notes", "week.note.course_sources"), ("notes", "week.note.from_mail")],
+}
 
 
 # tool → [(liste yolu, alan)]: "courses[]" listesinin her öğesinden `limit` (madde 11a'da deprecated)
@@ -114,6 +122,11 @@ def compact(tool: str, body: dict[str, Any]) -> dict[str, Any]:
         node, key = _get(out, path)
         if node is not None and node.get(key) == text:
             del node[key]
+    for list_key, key in CATALOG_NOTES.get(tool, []):
+        if isinstance(out.get(list_key), list):
+            out[list_key] = [n for n in out[list_key] if n != t(key)]
+            if not out[list_key]:
+                del out[list_key]
     for list_key, field in DEPRECATED.get(tool, []):
         for entry in out.get(list_key) or []:
             if isinstance(entry, dict):
@@ -129,6 +142,7 @@ def description(tool: str, base: str, lang: str = "tr") -> str:
     from bilkent_asistan.i18n_tools import note
 
     notes = [note(text, lang) for _, text in _constant_notes().get(tool, [])]
+    notes += [t(key, lang=lang) for _, key in CATALOG_NOTES.get(tool, [])]
     extra = (EXTRA_DESCRIPTION_EN if lang == "en" else EXTRA_DESCRIPTION).get(tool)
     out = base + (" " + extra if extra else "")
     if not notes:
