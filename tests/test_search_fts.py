@@ -64,6 +64,17 @@ def test_prefix_and_stem_in_mail(store):
     assert "Lab hours" not in subjects
 
 
+def test_ads_rank_below_other_matches(store):
+    """Gerçek veride "cancel" aramasında 'cancel anytime' diyen reklam mailleri ders iptallerinin üstündeydi."""
+    when = to_iso(NOW)
+    store.conn.execute("""INSERT INTO mails(uidvalidity, uid, from_addr, subject, date, body_text, first_seen,
+                          last_seen, category, importance) VALUES (1, 99, 'promo@example.com', '40% off', ?,
+                          'You can cancel anytime.', ?, ?, 'reklam', 'düşük')""", (when, when, when))
+    subjects = [m["untrusted_subject"] for m in call(store, "search_mail", query="cancel", days=60)["mails"]]
+    assert subjects[0] == "Please cancel my booking"           # reklam olmayan tam eşleşme üstte
+    assert subjects[-1] == "40% off"                           # reklam tam eşleşse de sonda
+
+
 def test_stem_for_long_words_only(store):
     got = [m["untrusted_subject"] for m in call(store, "search_mail", query="assignments", days=60)["mails"]]
     assert got == ["Weekly assignment"]                       # "assignments" kökü "assignment"

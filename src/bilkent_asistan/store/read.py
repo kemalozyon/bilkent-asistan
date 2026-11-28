@@ -812,12 +812,15 @@ _MAIL_COLUMNS = """
 """
 
 
+MAIL_RANK_LAST = ("reklam",)   # arama sonucunda alta inen triage kategorileri (madde 12)
+
+
 def search_mails(conn: sqlite3.Connection, query: str = "", course_id: int | None = None,
                  since: str | None = None, limit: int = MAIL_LIMIT,
                  important_only: bool = False, offset: int = 0, collapse: bool = True) -> MailSearchResult:
     """Maillerde (konu, gönderen, alıcı, gövde) kelime araması (madde 12): her kelime kelime başı/önek ve kök
     olarak eşleşir ("cancel" → "cancelled", "iptal" → "iptali"; büyük/küçük harf ve Türkçe karakter katlanır).
-    Tam kelime eşleşmesi üstte, sonra en yeni; `offset` ile sayfalanır. `collapse`: aynı otomatik bildirimin
+    Reklam olarak ayrılmış mailler sonda; her grupta tam kelime eşleşmesi üstte, sonra en yeni; `offset` ile sayfalanır. `collapse`: aynı otomatik bildirimin
     tekrarları en yenisinde toplanır (`repeats`)."""
     where, args = ["1"], []
     if course_id is not None:
@@ -845,7 +848,9 @@ def search_mails(conn: sqlite3.Connection, query: str = "", course_id: int | Non
             wanted = set(ids)
             rows = [r for r in rows if int(r["id"]) in wanted]
         rows = [r for r in rows if search.prefix(tokens, hay(r))]   # kelime başı/kök; FTS yoksa tek süzgeç
-        rows.sort(key=lambda r: 0 if search.exact(tokens, hay(r)) else 1)   # kararlı: tarih sırası korunur
+        # kararlı sıralama, tarih sırası korunur: reklam olarak ayrılmış mailler sonda (MAIL_RANK_LAST),
+        # her grupta tam kelime eşleşmesi önce
+        rows.sort(key=lambda r: (r["category"] in MAIL_RANK_LAST, 0 if search.exact(tokens, hay(r)) else 1))
     repeats: dict[int, int] = {}
     if collapse:
         kept: list[sqlite3.Row] = []

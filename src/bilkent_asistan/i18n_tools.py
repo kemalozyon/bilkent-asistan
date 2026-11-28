@@ -146,7 +146,7 @@ TOOL_EN: dict[str, str] = {
     "search_mail": (
         "Searches the school mailbox (local copy, read-only): word-start/prefix and stem matching in subject, "
         "sender and body ('cancel' → 'cancelled', 'iptal' → 'iptali'; case- and Turkish-character-insensitive), "
-        "exact words first; course and day filters; important_only=true for important/awaiting-reply/action "
+        "exact words first, ads last; course and day filters; important_only=true for important/awaiting-reply/action "
         "mails. Results are paged: if truncated=true continue with next_offset. Each mail has its triage (category, "
         "importance, needs_reply, action_needed, confidence; by=kural (rule)|model). Repeats of the same automatic "
         "notice are one record (repeat_count). Verification codes are masked. An empty query lists recent mails. "

@@ -78,7 +78,7 @@ TOOLS = (
         name="search_mail",
         description=("Okul mail kutusunda (lokal kopya, salt okunur) arar: konu, gönderen ve gövdede kelime başı/önek ve "
                      "kök eşleşmesi ('cancel' → 'cancelled', 'iptal' → 'iptali'; büyük/küçük harf ve Türkçe karakter "
-                     "duyarsız), tam kelime eşleşmesi üstte; ders ve gün süzgeci; triage.confidence; important_only=true "
+                     "duyarsız), tam kelime eşleşmesi üstte, reklam mailleri sonda; ders ve gün süzgeci; triage.confidence; important_only=true "
                      "önemli/yanıt bekleyen/iş gerektirenler. Sonuç sayfalıdır: truncated=true ise next_offset ile "
                      "devam et. Her mailde süzme sonucu (triage: category, importance, needs_reply, action_needed; "
                      "by=kural|model). Aynı otomatik bildirimin tekrarları tek kayıtta (repeat_count). Doğrulama "
