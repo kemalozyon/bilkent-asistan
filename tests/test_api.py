@@ -110,3 +110,48 @@ def test_cors_preflight_for_tauri(ctx):
                                                 "Access-Control-Request-Method": "POST",
                                                 "Access-Control-Request-Headers": "authorization"})
     assert r.headers.get("access-control-allow-origin") == "tauri://localhost"
+
+
+def test_sync_stream_emits_step_events(ctx):
+    import json
+
+    seen = []
+
+    def step(args):
+        seen.append(args)
+        return {"command": "bilkent " + " ".join(args), "ok": args[0] == "sync", "output": "satır 1\nson satır"}
+
+    c = _client(ctx, sync_step=step)
+    r = c.post("/sync/stream", json={"source": "all"}, headers=_h())
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
+    events = [json.loads(line) for line in r.text.splitlines() if line]
+    assert [e["phase"] for e in events] == ["start", "done", "start", "error", "end"]
+    assert events[0] == {"phase": "start", "step": 0, "steps": 2, "label": "Moodle ve mail"}
+    assert events[1]["message"] == "son satır" and events[3]["label"] == "STARS"
+    assert events[-1]["ok"] is False and len(events[-1]["runs"]) == 2
+    assert seen == [["sync", "--stars-next"], ["stars", "sync"]]
+
+
+def test_sync_stream_needs_token_and_valid_source(ctx):
+    c = _client(ctx, sync_step=lambda args: {"ok": True, "output": ""})
+    assert c.post("/sync/stream", json={"source": "all"}).status_code == 401
+    assert c.post("/sync/stream", json={"source": "x"}, headers=_h()).status_code == 400
+
+
+def test_setup_install_endpoints(ctx):
+    calls = []
+    setup = Setup(moodle=lambda u, p: (True, ""), mail=lambda a, p: (True, ""), stars=lambda: (True, ""),
+                  status=lambda: {}, mcp_install=lambda client: calls.append(client) or (True, "eklendi"),
+                  schedule_install=lambda: (False, "desteklenmiyor"))
+    c = _client(ctx, setup=setup)
+    assert c.post("/setup/mcp-install", json={"client": "claude-code"}, headers=_h()).json() == {
+        "ok": True, "message": "eklendi"}
+    assert c.post("/setup/mcp-install", json={"client": "kötü"}, headers=_h()).status_code == 400
+    assert calls == ["claude-code"]
+    assert c.post("/setup/schedule-install", headers=_h()).json()["ok"] is False
+
+
+def test_install_endpoints_absent_without_handlers(ctx):
+    setup = Setup(moodle=None, mail=None, stars=None, status=lambda: {})
+    c = _client(ctx, setup=setup)
+    assert c.post("/setup/mcp-install", json={}, headers=_h()).status_code == 404
