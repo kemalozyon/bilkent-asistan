@@ -28,9 +28,8 @@ changes only grammar and world will fail it.
 
 | Build | Grammar | Nav treatment | Hero device | Act-sequence shape | Close pattern | Signature move | World | Port |
 |---|---|---|---|---|---|---|---|---|
-
-*(empty: your first build has nothing to clear, so build whatever the interview
-points at. From the second onwards, this table is the constraint.)*
+| bilkent-asistan (2026-11-29) | live surface, peak act only; taste-skill system elsewhere | nav-mega bar, wordmark + dots mark, one CTA | UI collage cut by its frame (app window + steps card) | 9 sections, one screen each (Claude two), no pin; 10 screens at 1440 | close-word: h2 + button, name set across the wrap, on the lit sand ground | the fold: scroll scrubs a real diff of sample records into the brief, packets carry rows | product UI on a lit sand ground, no photographs | site/ (Vite, prerendered TR + EN) |
+| bilkent-asistan v2 (2026-11-29) | filmic one-shot | fixed minimal bar, mark + one CTA + language, engine progress hairline | layered photographic pin: plate, laptop on its contact point, plant on its own rate | 9 acts, 7 pinned (6 on a phone), ~20 viewport-heights, two scrubs | held pin over a photograph, CTA with magnet, footer inside the stage | the fold (shared with v1): a scroll-scrubbed diff of source rows into one brief | dawn study, low-key cinematic, owner-generated (Gemini) | site/ (Vite, prerendered TR + EN) |
 
 ---
 
@@ -41,7 +40,10 @@ reusing: a grammar, a nav treatment, a close pattern, a signature move, an
 act-count-and-length band. The shared columns are what the next build inherits
 as a constraint, so writing them down is the whole point.
 
-Nothing is taken yet.
+- **The fold** (bilkent-asistan): a scroll-scrubbed diff of source rows folding into one summary. A later build
+  needs its own signature move.
+- **UI collage hero on a lit sand ground** with a steps card (bilkent-asistan).
+- **Dawn-study world with a three-plane desk hero** (bilkent-asistan v2). v2 differs from v1 on 5 of 6 dimensions (all but the signature move).
 
 ---
 

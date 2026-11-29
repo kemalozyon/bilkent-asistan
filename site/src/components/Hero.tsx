@@ -1,103 +1,49 @@
 import type { SiteCopy } from "../i18n/translations";
-import { DownloadIcon, SparkIcon } from "./Icons";
-import { HeroScene3D } from "./HeroScene3D";
-import { Tilt3D } from "./Tilt3D";
+import { Window } from "./bits";
 
-interface HeroProps {
-  isDark: boolean;
-  heroCopy: SiteCopy["hero"];
-  mockCopy: SiteCopy["mock"];
-  osLabel: string | null;
-  heroHref: string;
-  onSelectClaudeTab: () => void;
-}
-
-export function Hero({
-  isDark,
-  heroCopy,
-  mockCopy,
-  osLabel,
-  heroHref,
-  onSelectClaudeTab,
-}: HeroProps) {
-  const downloadLabel = osLabel ? `${heroCopy.download} · ${osLabel}` : heroCopy.download;
-
+/** Act 1, recognition: `pin` + `parallax` (hero-depth.md).
+ *  Planes, back to front: the plate (window and desk), the laptop and mug (alpha cutout), the copy,
+ *  the plant (alpha cutout, nearest the lens). The plate and the laptop share ONE translation
+ *  (data-sc-parallax on their wrapper) so the laptop never slides on the desk; the laptop then scales a
+ *  little more than the plate around its contact point (CSS on --sc-p). The plant moves at its own,
+ *  faster rate: that overtaking is the depth. Second beat from p 0.44, holding to the end; the two
+ *  never share the screen. Phones get one composed portrait
+ *  frame instead of the planes (art-directed, not shrunk). */
+export function Hero({ copy }: { copy: SiteCopy["hero"] }) {
   return (
-    <section className="hero">
-      <div className="hero-bg" aria-hidden="true">
-        <div className="hero-wash" />
-        <HeroScene3D isDark={isDark} />
-      </div>
+    <section id="top" className="hero" data-sc-act="pin" data-sc-span="2.2" data-sc-drift="#090b0e" aria-labelledby="hero-h">
+      <div data-sc-stage className="hero__stage">
+        <div className="hero__world" data-sc-parallax="-0.9">
+          <img className="hero__plate" src="/media/01-hero-plate.jpg" alt={copy.alt} width="1376" height="768" fetchPriority="high" />
+          <span className="hero__contact" aria-hidden="true" />
+          <img className="hero__subject" src="/media/01-hero-subject.png" alt="" width="1376" height="768" />
+        </div>
+        <img className="hero__phone" src="/media/01-hero-m.jpg" alt={copy.alt} width="768" height="1376" />
+        <div className="scrim scrim--hero" aria-hidden="true" />
+        <div className="scrim scrim--band-m" aria-hidden="true" />
 
-      <div className="wrap hero-inner">
-        <div className="hero-copy">
-          <div className="badge">
-            <b>{heroCopy.badge1}</b>
-            <span>{heroCopy.badge2}</span>
+        <div className="hero__app" data-sc-parallax="-1.5" role="img" aria-label={copy.appAlt}>
+          <Window title={copy.appTitle} className="win--glass">
+            <img src="/media/app-week.jpg" alt="" width="1120" height="840" fetchPriority="high" />
+          </Window>
+          <div className="toast">
+            <span className="mark mark--sm"><i /><i /><i /><i /></span>
+            <span className="toast__text"><b>{copy.toast.t}<time>{copy.toast.time}</time></b><span>{copy.toast.b}</span></span>
           </div>
-          <h1>
-            {heroCopy.titleBefore}
-            <em>{heroCopy.titleAccent}</em>
-          </h1>
-          <p className="lead">{heroCopy.lead}</p>
-          <div className="cta">
-            <a className="btn btn-primary" href={heroHref}>
-              <DownloadIcon />
-              <span>{downloadLabel}</span>
-            </a>
-            <a
-              className="btn btn-ghost"
-              href="#kurulum"
-              onClick={onSelectClaudeTab}
-            >
-              <SparkIcon />
-              <span>{heroCopy.claude}</span>
-            </a>
-          </div>
-          <p className="hint">{heroCopy.hint}</p>
         </div>
 
-        <div className="hero-visual">
-          <Tilt3D className="mock-stage" maxTilt={5}>
-            <div className="mock" aria-label={heroCopy.mockAria} role="img">
-              <div className="mock-bar">
-                <i />
-                <i />
-                <i />
-                <span>bilkent brief</span>
-              </div>
-              <div className="mock-body">
-                <span className="p">$</span> bilkent brief{"\n"}
-                <span className="h">{mockCopy.title}</span>
-                {"\n\n"}
-                <span className="d">{mockCopy.today}</span>
-                {"\n"}
-                {"  10:30  MATH 225  B-Z05\n"}
-                {"  13:30  CS 202    EE-01 "}
-                <span className="r">{mockCopy.cancel}</span>
-                {"\n\n"}
-                <span className="d">{mockCopy.exams}</span>
-                {"\n  "}
-                {mockCopy.exam1}
-                {"\n\n"}
-                <span className="d">{mockCopy.due}</span>
-                {"\n  "}
-                {mockCopy.due1}
-                {"  "}
-                <span className="r">{mockCopy.notsub}</span>
-                {"\n\n"}
-                <span className="d">{mockCopy.new}</span>
-                {"\n  "}
-                <span className="g">+</span> {mockCopy.new1}
-                {"\n  "}
-                <span className="g">~</span> {mockCopy.new2}
-                {"\n\n"}
-                <span className="d">{mockCopy.att}</span>
-                {"\n  "}
-                {mockCopy.att1}
-              </div>
-            </div>
-          </Tilt3D>
+        <div className="sc-copy sc-copy--lead hero__copy" data-sc-cue="0 1 0 0.3">
+          <h1 id="hero-h" className="sc-display sc-display--xl">{copy.h1}</h1>
+          <p className="sc-lede">{copy.lead}</p>
+          <div className="hero__ctas">
+            <a className="cta" href="#kurulum" data-hero-download><span data-download-label>{copy.cta}</span></a>
+            <a className="hero__alt" href="#kurulum" data-select-tab="tab-claude">{copy.claude}</a>
+          </div>
+          <p className="hero__proof">{copy.proof}</p>
+        </div>
+
+        <div className="hero__fore" data-sc-parallax="-2.2" aria-hidden="true">
+          <img src="/media/01-hero-fore.png" alt="" width="1376" height="768" />
         </div>
       </div>
     </section>

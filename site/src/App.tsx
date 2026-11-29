@@ -1,59 +1,47 @@
-import { useState } from "react";
 import { COPY } from "./i18n/translations";
-import { useLang } from "./hooks/useLang";
-import { useTheme } from "./hooks/useTheme";
-import { useLatestRelease } from "./hooks/useLatestRelease";
-import { useScrollState } from "./hooks/useScrollState";
-import { Header } from "./components/Header";
+import type { Lang } from "./i18n/translations";
+import { SiteBar } from "./components/SiteBar";
 import { Hero } from "./components/Hero";
-import { Features } from "./components/Features";
+import { Problem } from "./components/Problem";
+import { Turn } from "./components/Turn";
+import { Fold } from "./components/Fold";
+import { Ways } from "./components/Ways";
+import { Claude } from "./components/Claude";
 import { Privacy } from "./components/Privacy";
 import { Install } from "./components/Install";
-import type { InstallTab } from "./components/Install";
-import { Faq } from "./components/Faq";
-import { Footer } from "./components/Footer";
+import { Close } from "./components/Close";
 
-export function App() {
-  const { lang, toggleLang } = useLang();
-  const { isDark, toggleTheme } = useTheme();
-  const { recOs, osLabel, getDownloadUrl, heroHref } = useLatestRelease();
-  const { progress, activeSection } = useScrollState();
-  const [installTab, setInstallTab] = useState<InstallTab>("app");
-
-  const copy = COPY[lang];
-
+/*
+  scroll-craft build "bilkent-asistan" v2 (scrollcraft/builds/bilkent-asistan/BRIEF.md)
+  grammar: filmic one-shot (chaptered acts, a fixed minimal bar, one CTA label)
+  score:   1 hero      pin + parallax (3 planes)      span 3.0
+           2 problem   pin + reveal (3 wipes)          span 4.4
+           3 turn      scrub (03-turn.mp4)             span 2.8
+           4 fold      pin, bespoke --sc-p (the peak)   span 4.2 (wide screens)
+           5 ways      pan                             span 3.4 (5 on phones)
+           6 claude    flow + in + count
+           7 privacy   scrub (07-local.mp4)            span 4.4
+           8 install   flow + in
+           9 close     pin + parallax, holds            span 1.9
+  The page is rendered to static HTML at build time (scripts/prerender.mjs), once per language; the
+  engine (public/scrollcraft) then reads its data-sc-* attributes. React never runs in the browser.
+*/
+export function App({ lang }: { lang: Lang }) {
+  const c = COPY[lang];
   return (
     <>
-      <Header
-        copy={copy.nav}
-        lang={lang}
-        isDark={isDark}
-        progress={progress}
-        activeSection={activeSection}
-        onToggleLang={toggleLang}
-        onToggleTheme={toggleTheme}
-      />
-      <main>
-        <Hero
-          isDark={isDark}
-          heroCopy={copy.hero}
-          mockCopy={copy.mock}
-          osLabel={osLabel}
-          heroHref={heroHref}
-          onSelectClaudeTab={() => setInstallTab("claude")}
-        />
-        <Features copy={copy.features} />
-        <Privacy lang={lang} copy={copy.privacy} />
-        <Install
-          copy={copy.install}
-          activeTab={installTab}
-          onSelectTab={setInstallTab}
-          recOs={recOs}
-          getDownloadUrl={getDownloadUrl}
-        />
-        <Faq copy={copy.faq} />
+      <SiteBar copy={c.nav} skip={c.skip} lang={lang} />
+      <main id="main">
+        <Hero copy={c.hero} />
+        <Problem copy={c.problem} />
+        <Turn copy={c.turn} />
+        <Fold copy={c.fold} />
+        <Ways copy={c.surfaces} />
+        <Claude copy={c.claude} />
+        <Privacy copy={c.privacy} />
+        <Install copy={c.install} faq={c.faq} />
+        <Close copy={c.close} lang={lang} />
       </main>
-      <Footer copy={copy.footer} />
     </>
   );
 }
