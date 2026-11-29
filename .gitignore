@@ -32,3 +32,9 @@ ui/dist-app/
 ui/src-tauri/target/
 ui/src-tauri/gen/
 ui/src-tauri/binaries/
+
+# Claude Code yerel ayarları
+.claude/
+
+# Cloudflare (wrangler) yerel dosyaları
+site/.wrangler/

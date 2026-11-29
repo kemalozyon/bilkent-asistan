@@ -30,6 +30,11 @@ dependencies = [
     "mcp>=2.3",
 ]
 
+[project.urls]
+Homepage = "https://github.com/kemalozyon/bilkent-asistan"
+Repository = "https://github.com/kemalozyon/bilkent-asistan"
+Issues = "https://github.com/kemalozyon/bilkent-asistan/issues"
+
 [project.scripts]
 bilkent = "bilkent_asistan.interfaces.cli:app"
 # `uvx bilkent-asistan ...` paket adıyla çalışsın diye aynı komut
