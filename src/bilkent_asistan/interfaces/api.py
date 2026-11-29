@@ -17,20 +17,24 @@ import contextlib
 import json
 import os
 import secrets
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 from dataclasses import dataclass
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import anyio
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from bilkent_asistan.config import Settings, ensure_home, write_table_keys
 from bilkent_asistan.harness.tools import Level, Registry, ToolContext
-from bilkent_asistan.interfaces.mcp_server import EXCLUDED, SYNC_ARGS, Syncer, _state, run_sync
+from bilkent_asistan.interfaces.mcp_server import EXCLUDED, SYNC_ARGS, Syncer, _run_cli, _state, run_sync
 from bilkent_asistan.secrets import IMAP_PASSWORD, MOODLE_TOKEN
 from bilkent_asistan.store import read
 from bilkent_asistan.tools.grades import WRITE_TOOLS, WriteTool
@@ -69,11 +73,23 @@ class Setup:
     mail: Any     # (address, password) -> (ok, message)
     stars: Any    # () -> (ok, message)
     status: Any   # () -> dict
+    mcp_install: Any = None       # (client) -> (ok, message); client: claude-desktop | claude-code
+    schedule_install: Any = None  # () -> (ok, message)
+
+
+# Canlı sync adımlarının arayüzdeki adı (SYNC_ARGS'taki komutlar).
+STEP_LABELS = {"sync": "Moodle ve mail", "stars": "STARS"}
+SyncStep = Callable[[list[str]], dict[str, Any]]
+MCP_INSTALL_CLIENTS = ("claude-desktop", "claude-code")
+
+
+class McpInstallCall(BaseModel):
+    client: str = "claude-desktop"
 
 
 def build_app(tool_ctx: ToolContext, token: str, *, setup: Setup | None = None,
               registry: Registry | None = None, writes: tuple[WriteTool, ...] = WRITE_TOOLS,
-              syncer: Syncer | None = run_sync) -> Any:
+              syncer: Syncer | None = run_sync, sync_step: SyncStep | None = _run_cli) -> Any:
     registry = registry or build_registry(Level.DRAFT)
     tool_ctx.client = "app"
     # Uç fonksiyonları iş parçacığı havuzunda çalışır; tek SQLite bağlantısına erişim sırayla olur.
@@ -133,6 +149,33 @@ def build_app(tool_ctx: ToolContext, token: str, *, setup: Setup | None = None,
             raise HTTPException(400, "source: stars | moodle | all")
         return await syncer(call.source)
 
+    if sync_step is not None:
+        @app.post("/sync/stream")
+        async def sync_stream(call: SyncCall) -> StreamingResponse:
+            """Sync'i adım adım yürütür; her olay bir JSON satırı (NDJSON). fetch akışıyla okunur, böylece
+            token başlıkta kalır (EventSource başlık gönderemez, token URL'ye girerdi)."""
+            if call.source not in SYNC_ARGS:
+                raise HTTPException(400, "source: stars | moodle | all")
+            steps = SYNC_ARGS[call.source]
+
+            async def events() -> AsyncIterator[str]:
+                runs = []
+                for i, args in enumerate(steps):
+                    label = STEP_LABELS.get(args[0], " ".join(args))
+                    yield json.dumps({"phase": "start", "step": i, "steps": len(steps), "label": label},
+                                     ensure_ascii=False) + "\n"
+                    run = await anyio.to_thread.run_sync(sync_step, args)
+                    runs.append(run)
+                    last = (run.get("output") or "").strip().splitlines()[-1:] or [""]
+                    yield json.dumps({"phase": "done" if run["ok"] else "error", "step": i, "steps": len(steps),
+                                      "label": label, "ok": run["ok"], "message": last[0]},
+                                     ensure_ascii=False) + "\n"
+                yield json.dumps({"phase": "end", "ok": all(r["ok"] for r in runs), "runs": runs},
+                                 ensure_ascii=False) + "\n"
+
+            return StreamingResponse(events(), media_type="application/x-ndjson",
+                                     headers={"Cache-Control": "no-store"})
+
     if setup is not None:
         @app.get("/setup/status")
         def setup_status() -> dict[str, Any]:
@@ -152,6 +195,20 @@ def build_app(tool_ctx: ToolContext, token: str, *, setup: Setup | None = None,
         async def setup_stars() -> dict[str, Any]:
             ok, message = await anyio.to_thread.run_sync(setup.stars)
             return {"ok": ok, "message": message}
+
+        if setup.mcp_install is not None:
+            @app.post("/setup/mcp-install")
+            async def setup_mcp_install(call: McpInstallCall) -> dict[str, Any]:
+                if call.client not in MCP_INSTALL_CLIENTS:
+                    raise HTTPException(400, "client: claude-desktop | claude-code")
+                ok, message = await anyio.to_thread.run_sync(setup.mcp_install, call.client)
+                return {"ok": ok, "message": message}
+
+        if setup.schedule_install is not None:
+            @app.post("/setup/schedule-install")
+            async def setup_schedule_install() -> dict[str, Any]:
+                ok, message = await anyio.to_thread.run_sync(setup.schedule_install)
+                return {"ok": ok, "message": message}
 
     return app
 
@@ -206,12 +263,78 @@ def real_setup(settings: Settings) -> Setup:
                 exc.code, f"Tarayıcı açılamadı ({exc.detail})" if exc.code == "browser" else exc.code)
         return True, "STARS oturumu kaydedildi."
 
+    def mcp_install(client: str) -> tuple[bool, str]:
+        from bilkent_asistan.services import mcp_clients
+
+        try:
+            entry = mcp_clients.server_entry()
+        except FileNotFoundError as exc:
+            return False, str(exc)
+        if client == "claude-code":
+            claude = shutil.which("claude")
+            if claude is None:
+                return False, "Claude Code bulunamadı (claude komutu yok)."
+            cmd = mcp_clients.claude_code_command(entry)
+            res = subprocess.run([claude, *cmd[1:]], check=False, capture_output=True, text=True,
+                                 stdin=subprocess.DEVNULL, timeout=60)
+            return (res.returncode == 0,
+                    "Claude Code'a eklendi." if res.returncode == 0 else f"claude mcp add başarısız ({res.returncode}).")
+        path = mcp_clients.claude_desktop_config_path()
+        try:
+            plan = mcp_clients.plan_desktop_install(path, entry)
+        except (ValueError, json.JSONDecodeError) as exc:
+            return False, f"{path.name} okunamadı ({exc}); dosyaya dokunulmadı."
+        if not plan.changed:
+            return True, "Claude Desktop'ta zaten kayıtlı."
+        mcp_clients.apply_desktop(plan)
+        return True, "Claude Desktop'a eklendi; Claude'u tamamen kapatıp yeniden aç."
+
+    def schedule_install() -> tuple[bool, str]:
+        from bilkent_asistan.scheduling import backend
+        from bilkent_asistan.scheduling.common import bilkent_executable, is_ephemeral
+
+        sched = backend()
+        if sched is None:
+            return False, f"Bu işletim sisteminde arka plan işi desteklenmiyor ({sys.platform})."
+        if is_ephemeral(bilkent_executable()):
+            return False, "uvx'in geçici ortamından arka plan işi kurulamaz; önce `uv tool install bilkent-asistan`."
+        try:
+            sched.install(settings)
+        except (FileNotFoundError, RuntimeError) as exc:
+            return False, str(exc)
+        return True, (f"Kuruldu: her {settings.sync.interval_minutes} dakikada sync, "
+                      f"her sabah {settings.brief.time_text} özet.")
+
+    def _mcp_installed() -> bool:
+        from bilkent_asistan.services import mcp_clients
+
+        try:
+            plan = mcp_clients.plan_desktop_install(mcp_clients.claude_desktop_config_path(),
+                                                    mcp_clients.server_entry())
+        except Exception:  # noqa: BLE001 — durum sorgusu kurulum ekranını bozmasın
+            return False
+        return not plan.changed or bool(plan.existing_name)
+
+    def _schedule_installed() -> bool | None:
+        from bilkent_asistan.scheduling import backend
+
+        sched = backend()
+        if sched is None:
+            return None
+        try:
+            return any(s.installed for s in sched.status())
+        except Exception:  # noqa: BLE001
+            return False
+
     def status() -> dict[str, Any]:
         store = cli._secret_store()
         return {"moodle": bool(store.get(MOODLE_TOKEN)), "mail": bool(store.get(IMAP_PASSWORD)),
-                "stars_session": settings.stars_state_path.exists()}
+                "stars_session": settings.stars_state_path.exists(),
+                "mcp_installed": _mcp_installed(), "schedule_installed": _schedule_installed(),
+                "claude_code_available": shutil.which("claude") is not None}
 
-    return Setup(moodle=moodle, mail=mail, stars=stars, status=status)
+    return Setup(moodle=moodle, mail=mail, stars=stars, status=status,
+                 mcp_install=mcp_install, schedule_install=schedule_install)
 
 
 def _watch_parent() -> None:
