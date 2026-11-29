@@ -212,3 +212,27 @@ build` (both languages prerendered). The only console error is still GitHub's `r
 is published yet, so every download button lands on an empty releases page until one is.
 
 Not verified: a real phone, a cold scroll by a person, contrast measured by the harness (`shoot.mjs` was not run).
+
+---
+
+## v4: the product page (2026-11-29)
+
+**The ask, verbatim:** "https://www.awwwards.com/websites/ bu sitede arastirma yap bizim urune en yakin layoutu kullan elimizdeki hazir seylerden vazgecebilirsin ... tanitim icin kullanacagin fotolari zaten capturelamissin onlari kullanabilirsin"
+
+**Reference.** Searched Awwwards (mobile apps, technology, startups, app style; November 2026 Sites of the Day). Closest product: **Tirus** (tirus.app), a personal tool that turns scattered input (voice notes) into one sorted list and keeps the data on the device. Runners up: Gnista (watches coding agents from the notch), Woday (Mac planner). Tirus's page shape fits our story beat for beat: hero over the product, the mess, a "try it" transform, the list, the nudge, privacy facts, plans, questions, a closing promise.
+
+**Design DNA** (design-dna, measured from three Tirus screenshots): ground `#f8f6f0`, ink `#11100e`, accent pastel `#efcfee` plus terracotta from a stone photograph. Kept the ground and ink; the accent is the app's own green (`#2f6b47`, its "B" mark) with a pale sage ribbon, since pink belongs to Tirus. Type: Geist throughout (the app's face), display 500 at -0.04em.
+
+**Grammar:** editorial product page. Floating pill nav with a facts ribbon that hides on scroll; centred hero over the real app on a framed photograph; one idea per screen; flow only (no pins, no scrubs). 11 sections, ~11.5 viewport heights at 1440x900, ~15 on a phone.
+
+**Signature move: "Sort it".** Four notes as Moodle, STARS and mail leave them lie scattered on the envelopes photograph; on entry (or the button) each note straightens, its key words light in a colour, and its row drops into the day's list in time order in the same colour. Prerendered sorted, so no-JS and reduced motion read the finished list (`src/client/tidy.ts`).
+
+**Real product everywhere.** The app's current UI (sidebar build), shot in light theme at 1180x760 @2x from `ui/src/app/App.tsx` with fictional demo data: `ui-today`, `ui-changes`, `ui-grade`, `ui-attendance`, `ui-exams`, `ui-gpa`. Bento cards crop the 230px sidebar away. The v2/v3 films, cutouts and dark app shots were removed from `public/media` (still in git and `media-src/`).
+
+**Feeling curve.** Hero: recognition (my three systems, one window). Sort: relief (the mess straightens itself, the peak). Changes: control. Notify: calm. Academic: competence. Claude: curiosity, then trust (it asks first). Privacy: safety. Students: belonging. Install: ease. Close: resolve.
+
+**Tell someone:** "It's the site where your Moodle, STARS and mail notes tidy themselves into your day."
+
+**Fingerprint gate.** vs v1 (live surface): differs on grammar, nav, hero, signature (4). vs v2 (filmic): differs on all six. Close (giant name across the page) is shared with v1's close-word.
+
+**Checks.** Headless Chrome: 1440x900 TR and EN, 390x844, the sort demo (plays once on entry, replays on the button, reduced motion shows it sorted). taste-skill copy-lint: 0 FAIL (one stat-strip warning for the numbered install steps). `npm run build` prerenders both languages. Not run: taste-skill gate/consistency, scroll-craft shoot.mjs contrast pass, a real phone.

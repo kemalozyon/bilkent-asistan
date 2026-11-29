@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- scroll-craft build "bilkent-asistan" v2 (site/scrollcraft/builds/bilkent-asistan/BRIEF.md).
+<!-- scroll-craft build "bilkent-asistan" v4, the product page (site/scrollcraft/builds/bilkent-asistan/BRIEF.md).
      scripts/prerender.mjs fills the __PLACEHOLDERS__ and #root per language at build time. -->
 <html lang="__LANG__">
 <head>
@@ -15,24 +15,24 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" hreflang="__ALT_LANG__" href="__ALT_HREF__">
 <link rel="icon" href="/favicon.png">
-<meta name="theme-color" content="#090b0e">
+<meta name="theme-color" content="#f8f6f0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..600&family=Geist:wght@400..600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="/media/01-hero-plate.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="/media/ui-today.jpg">
 <!-- the engine's design floor, then the page's tokens (src/styles.css, bundled after it) -->
 <link rel="stylesheet" href="/scrollcraft/scrollcraft.css">
 <style>
-  /* The whole rebrand: six colours and two faces (scroll-craft). The world is the brief's dawn study:
-     blue-charcoal ground, warm ink, one sage accent taken from the notebook in the photographs. */
+  /* v4 palette, measured from the reference (design-dna, Tirus): a warm paper ground and a near-black
+     ink; the one accent is the app's own green, the colour of its "B" mark and its primary buttons. */
   :root {
-    --sc-canvas:     #090b0e;
-    --sc-surface:    #12161b;
-    --sc-ink:        #f2efe8;
-    --sc-ink-soft:   #a9aeb4;
-    --sc-accent:     #a5dbb9;
-    --sc-accent-ink: #08110c;
-    --sc-font-display: "Instrument Sans", "Geist", system-ui, sans-serif;
+    --sc-canvas:     #f8f6f0;
+    --sc-surface:    #ffffff;
+    --sc-ink:        #11100e;
+    --sc-ink-soft:   #5f5953;
+    --sc-accent:     #2f6b47;
+    --sc-accent-ink: #ffffff;
+    --sc-font-display: "Geist", system-ui, sans-serif;
     --sc-font-text:    "Geist", system-ui, sans-serif;
     --sc-font-mono:    "Geist Mono", ui-monospace, monospace;
   }

@@ -6,33 +6,14 @@ export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 export const ISSUES_URL = `${REPO_URL}/issues`;
 export const UV_URL = "https://docs.astral.sh/uv/getting-started/installation/";
 
-/** The kit's drawn arrow for the primary button (motion.js draws it on hover). */
-export function Arrow() {
-  return (
-    <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
-      <path className="m-arrow__stem" d="M1 6h8" />
-      <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
-    </svg>
-  );
-}
-
-/** A real icon file fetched by icons.mjs into public/assets/icons. */
+/** A real icon file in public/assets/icons. */
 export function Ic({ name, size = 24, alt = "", className = "" }: { name: string; size?: number; alt?: string; className?: string }) {
-  const ink = ["openai", "ollama", "apple", "github"].includes(name) ? " ic-ink" : "";
   return (
-    <img
-      className={`ic${ink}${className ? " " + className : ""}`}
-      src={`/assets/icons/${name}.svg`}
-      alt={alt}
-      width={size}
-      height={size}
-      loading="lazy"
-      decoding="async"
-    />
+    <img className={`ic${className ? " " + className : ""}`} src={`/assets/icons/${name}.svg`} alt={alt} width={size} height={size} loading="lazy" decoding="async" />
   );
 }
 
-/** A lucide glyph fetched as a file; drawn in the text colour through a mask (page CSS). */
+/** A lucide glyph fetched as a file; drawn in the text colour through a mask. */
 export function Glyph({ name, size = 20 }: { name: string; size?: number }) {
   return <span className="glyph" style={{ ["--g" as string]: `url(/assets/icons/ui-${name}.svg)`, ["--gs" as string]: `${size}px` }} aria-hidden="true" />;
 }
@@ -45,34 +26,56 @@ export function Check() {
   );
 }
 
-export function Muted({ children }: { children: ReactNode }) {
-  return <span className="muted">{children}</span>;
-}
-
-/** The act's number and name, the same small line above every heading on the page. */
-export function Eyebrow({ children }: { children: ReactNode }) {
-  return <p className="sc-label eyebrow">{children}</p>;
-}
-
-/** The photographic ground under a UI act: one of the page's own frames, darkened and blurred, so the
- *  product surfaces sit in the same world as the filmed acts instead of on a flat black page. */
-export function Ground({ src, pos = "50% 50%" }: { src: string; pos?: string }) {
+/** The download glyph on every download button (the app ships for three systems, so no logo). */
+export function Down() {
   return (
-    <div className="ground" aria-hidden="true">
-      <img src={src} alt="" width="1376" height="768" loading="lazy" decoding="async" style={{ objectPosition: pos }} />
+    <svg className="down" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.2h10" />
+    </svg>
+  );
+}
+
+/** The product's mark: the app's own green "B" tile, the same one its sidebar shows. */
+export function Mark({ size = 28 }: { size?: number }) {
+  return <span className="mark" style={{ ["--m" as string]: `${size}px` }} aria-hidden="true">B</span>;
+}
+
+/** A framed stage: a real photograph as the ground, the product placed on it. One per section at most. */
+export function Stage({ src, pos = "50% 50%", tint, className = "", label, children }: {
+  src?: string; pos?: string; tint?: boolean; className?: string; label?: string; children: ReactNode;
+}) {
+  return (
+    <div className={`stage${tint ? " stage--tint" : ""}${className ? " " + className : ""}`} role={label ? "img" : undefined} aria-label={label}>
+      {src ? <img className="stage__bg" src={src} alt="" width="1376" height="768" loading="lazy" decoding="async" style={{ objectPosition: pos }} aria-hidden="true" /> : null}
+      {children}
     </div>
   );
 }
 
-/** One window chrome for every piece of product UI on the page (real screenshots and drawn mocks). */
-export function Window({ title, className = "", children }: { title?: ReactNode; className?: string; children: ReactNode }) {
+/** One window chrome for every app screenshot on the page. */
+export function Window({ title, className = "", src, alt, w = 2360, h = 1520, eager }: {
+  title?: ReactNode; className?: string; src: string; alt: string; w?: number; h?: number; eager?: boolean;
+}) {
   return (
-    <div className={`win${className ? " " + className : ""}`}>
+    <figure className={`win${className ? " " + className : ""}`}>
       <div className="win__bar" aria-hidden="true">
         <span className="win__dots"><i /><i /><i /></span>
         {title ? <span className="win__title">{title}</span> : null}
       </div>
-      <div className="win__body">{children}</div>
+      <img src={src} alt={alt} width={w} height={h} loading={eager ? "eager" : "lazy"} decoding="async" />
+    </figure>
+  );
+}
+
+/** A notification as macOS shows it. */
+export function Toast({ t, time, b, className = "" }: { t: string; time: string; b: string; className?: string }) {
+  return (
+    <div className={`toast${className ? " " + className : ""}`}>
+      <Mark size={34} />
+      <div className="toast__text">
+        <b>{t}<time>{time}</time></b>
+        <span>{b}</span>
+      </div>
     </div>
   );
 }
