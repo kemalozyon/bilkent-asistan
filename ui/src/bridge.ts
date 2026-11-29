@@ -1,6 +1,6 @@
 /**
- * Görünümlerin dış dünyayla tek bağı. MCP Apps'te `McpBridge` (App.callServerTool), Tauri'de
- * ileride FastAPI köprüsü aynı arayüzü uygular; görünümler hangisinde çalıştığını bilmez.
+ * Görünümlerin dış dünyayla tek bağı. MCP Apps'te `connectMcpBridge` (App.callServerTool), Tauri'de
+ * `httpBridge` (bilkent api) aynı arayüzü uygular; görünümler hangisinde çalıştığını bilmez.
  */
 export interface ToolResult<T = unknown> {
   /** structuredContent; yoksa metin içeriğin JSON'u; o da değilse null. */
@@ -16,7 +16,7 @@ export interface Bridge {
    * Host'un görünümü açtıran tool sonucunu ilettiği yer (MCP Apps: ui/notifications/tool-result).
    * Host böyle bir sonuç göndermiyorsa (Tauri) `hostProvidesResult` false olur, görünüm tool'u kendisi çağırır.
    */
-  onToolResult(cb: (r: ToolResult) => void): void;
+  onToolResult(cb: (r: ToolResult) => void): () => void;
   readonly hostProvidesResult: boolean;
   /** Bağlantıyı host'un kendi tarayıcısında açar (görünüm kendisi dışarıya bağlanmaz). */
   openLink(url: string): Promise<void>;

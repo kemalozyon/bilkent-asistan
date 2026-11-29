@@ -30,6 +30,10 @@ export async function connectMcpBridge(name: string): Promise<Bridge> {
     onToolResult(cb) {
       listeners.push(cb);
       if (last) cb(last);
+      return () => {
+        const i = listeners.indexOf(cb);
+        if (i >= 0) listeners.splice(i, 1);
+      };
     },
     async openLink(url) {
       await app.openLink({ url });

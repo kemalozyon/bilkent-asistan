@@ -5,6 +5,8 @@
   "identifier": "tr.bilkent-asistan.app",
   "build": {
     "frontendDist": "../dist-app",
+    "devUrl": "http://localhost:1430/app.html",
+    "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build:app"
   },
   "app": {

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "dev": "vite",
     "build": "tsc --noEmit && node build.mjs",
     "typecheck": "tsc --noEmit",
     "build:app": "tsc --noEmit && node build.mjs --app",
