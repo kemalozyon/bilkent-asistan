@@ -1,6 +1,7 @@
 """Dosya indirme: MoodleClient.download, moodle_files ve download_files tool'u / `bilkent download`."""
 
 import json
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -260,7 +261,7 @@ def test_cli_download_by_id_and_by_name(cli_env, world, monkeypatch, tmp_path):
 
     result = runner.invoke(cli.app, ["download", str(item_id(cli_env, "cm:3"))])
     assert result.exit_code == 0, result.output
-    assert "Lab Files/lab1.pdf" in result.output and FAKE_TOKEN not in result.output
+    assert str(Path("Lab Files/lab1.pdf")) in result.output and FAKE_TOKEN not in result.output  # OS ayırıcısı
     assert (tmp_path / "dl/CTIS 365/Lab Files/lab1/data.csv").read_bytes() == CSV
     assert len(pluginfile_requests(fake)) == 2
 
