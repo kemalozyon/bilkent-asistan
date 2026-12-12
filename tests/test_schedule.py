@@ -109,6 +109,7 @@ def test_uninstall_and_status(tmp_path):
 
 def test_schedule_cli(isolated_home, tmp_path, monkeypatch):
     fake = FakeLaunchctl(print_rc=113)
+    monkeypatch.setattr(cli, "schedule_backend", lambda: launchd)  # her OS'ta launchd yolu
     monkeypatch.setattr(launchd, "_run", fake)
     monkeypatch.setattr(launchd, "agents_dir", lambda: tmp_path)
     monkeypatch.setattr(launchd, "bilkent_executable", lambda: "/x/bilkent")

@@ -8,6 +8,7 @@ import pytest
 from mcp import Client
 from typer.testing import CliRunner
 
+from bilkent_asistan import osutil
 from bilkent_asistan.harness.llm import ChatResponse
 from bilkent_asistan.harness.tools import Level, ToolContext
 from bilkent_asistan.interfaces import cli
@@ -113,6 +114,7 @@ def test_cli_draft(isolated_home, monkeypatch):
     monkeypatch.setattr(cli, "load_settings", _with_model(cli.load_settings))
     copied = []
     monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: copied.append((cmd, kw["input"])))
+    monkeypatch.setattr(osutil, "_clipboard_command", lambda platform: (["pbcopy"], "utf-8"))  # her OS'ta macOS yolu
     out = runner.invoke(cli.app, ["draft", str(ids[2]), "cuma gelemem", "--copy"])
     assert out.exit_code == 0, out.output
     assert "gönderilmedi" in out.output and "Kime: ayilmaz@bilkent.edu.tr" in out.output

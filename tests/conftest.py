@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+import os
+
+# GitHub Actions'ta Typer yardım çıktısını zorla renklendirir; ANSI kodları metin aramalarını böler.
+# Typer bunu import anında okur, o yüzden en başta.
+os.environ.setdefault("_TYPER_FORCE_DISABLE_TERMINAL", "1")
+
 import json
 from collections.abc import Callable
 from pathlib import Path
