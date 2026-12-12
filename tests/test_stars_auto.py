@@ -1,5 +1,6 @@
 """M2b: IMAP kod okuyucu (salt okunur), otomatik giriş (sahte Playwright), sınırlar ve komutlar."""
 
+import sys
 import imaplib
 import json
 import time
@@ -404,7 +405,7 @@ def test_auto_login_failures(settings, secrets, pw, behaviour, code):
     assert not settings.stars_state_path.exists()
     if code in ("code_page", "email_option"):
         diag = settings.stars_dir / "last-code-page.html"
-        assert (diag.stat().st_mode & 0o777) == 0o600
+        assert sys.platform == "win32" or (diag.stat().st_mode & 0o777) == 0o600
 
 
 def test_sso_still_valid_needs_no_password(settings, secrets, pw):

@@ -1,5 +1,6 @@
 """`bilkent week`, `course`, `features`, `sync --background` ve kilit."""
 
+import sys
 import logging
 
 import pytest
@@ -116,7 +117,7 @@ def test_background_sync_is_silent_and_logs(moodle, env):
     log = (env / "logs" / "sync.log").read_text(encoding="utf-8")
     assert "moodle sync ok" in log
     assert FAKE_TOKEN not in log and "SINIF ARKADASI" not in log
-    assert ((env / "logs" / "sync.log").stat().st_mode & 0o077) == 0
+    assert sys.platform == "win32" or ((env / "logs" / "sync.log").stat().st_mode & 0o077) == 0
 
 
 def test_sync_skips_when_locked(moodle, env):

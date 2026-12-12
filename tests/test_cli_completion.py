@@ -4,6 +4,7 @@ Tamamlama, kabuğun yaptığı gibi ortam değişkenleriyle tetiklenir:
 `_BILKENT_COMPLETE=complete_zsh` ve `_TYPER_COMPLETE_ARGS="bilkent …"`.
 """
 
+import sys
 import socket
 
 import pytest
@@ -171,6 +172,7 @@ def test_completion_script_for_zsh(isolated_home, monkeypatch):
     assert "_BILKENT_COMPLETE=complete_zsh" in result.output
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="zsh kurulumu Windows'ta yok")
 def test_install_completion_for_zsh(isolated_home, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("_TYPER_COMPLETE_TEST_DISABLE_SHELL_DETECTION", "1")

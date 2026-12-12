@@ -1,3 +1,4 @@
+import sys
 import sqlite3
 
 import pytest
@@ -15,7 +16,7 @@ def test_migration_from_scratch_and_idempotent(tmp_path):
     path = tmp_path / "data.db"
     conn = connect(path)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST_VERSION
-    assert (path.stat().st_mode & 0o077) == 0
+    assert sys.platform == "win32" or (path.stat().st_mode & 0o077) == 0
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"courses", "course_aliases", "items", "sync_runs", "traces", "meta"} <= tables
     assert migrate(conn) == LATEST_VERSION  # ikinci kez: değişiklik yok

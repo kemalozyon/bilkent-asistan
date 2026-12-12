@@ -1,5 +1,6 @@
 """STARS: ayrıştırıcılar (temizlenmiş gerçek sayfalar), sync, değişiklikler, komutlar ve tool'lar."""
 
+import sys
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -622,7 +623,7 @@ def test_syllabus_pages_saved_in_full_and_fetched_once(store, tmp_path):
         saved = (folder / "ABC-365-20261.html").read_text(encoding="utf-8")
         assert '<base href="https://stars.example.test/syllabus/view/ABC/365/20261?section=1">' in saved
         assert "<script" not in saved.lower() and "Final:Essay/written" in saved
-        assert (folder.stat().st_mode & 0o777, (folder / files[0]).stat().st_mode & 0o777) == (0o700, 0o600)
+        assert sys.platform == "win32" or (folder.stat().st_mode & 0o777, (folder / files[0]).stat().st_mode & 0o777) == (0o700, 0o600)
 
         # Dönemde bir: ikinci sync istemez; dosya silinmişse (veritabanında olsa da) yeniden indirir.
         fake.requests.clear()

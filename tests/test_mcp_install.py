@@ -30,8 +30,8 @@ def desktop_config(tmp_path, antigravity_config, monkeypatch):
 
 def test_config_paths(monkeypatch):
     monkeypatch.setenv("APPDATA", r"C:\Users\o\AppData\Roaming")
-    assert str(mcp_clients.claude_desktop_config_path("darwin")).endswith(
-        "Library/Application Support/Claude/claude_desktop_config.json")
+    assert mcp_clients.claude_desktop_config_path("darwin").parts[-4:] == (
+        "Library", "Application Support", "Claude", "claude_desktop_config.json")
     assert mcp_clients.claude_desktop_config_path("win32").parts[-2:] == ("Claude", "claude_desktop_config.json")
     monkeypatch.setenv("XDG_CONFIG_HOME", "/x/cfg")
     assert mcp_clients.claude_desktop_config_path("linux") == Path("/x/cfg/Claude/claude_desktop_config.json")

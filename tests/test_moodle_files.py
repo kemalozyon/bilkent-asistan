@@ -243,7 +243,7 @@ def cli_env(isolated_home, monkeypatch, world, tmp_path):
     monkeypatch.setattr(cli, "utc_now", lambda: ASK_AT)
     isolated_home.mkdir(parents=True, exist_ok=True)
     (isolated_home / "config.toml").write_text(
-        f'[moodle]\nbase_url = "{BASE}"\n[files]\ndownload_dir = "{tmp_path / "dl"}"\n')
+        f'[moodle]\nbase_url = "{BASE}"\n[files]\ndownload_dir = "{(tmp_path / "dl").as_posix()}"\n')
     s = Store(connect(isolated_home / "data.db"))
     sync(world, s, at=SYNC_AT)
     return s

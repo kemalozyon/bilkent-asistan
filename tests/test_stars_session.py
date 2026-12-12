@@ -1,5 +1,6 @@
 """STARS istemcisi (izin listesi, yönlendirme, oturum bitişi), oturum dosyası ve `stars` komutları."""
 
+import sys
 import json
 import time
 
@@ -200,8 +201,8 @@ def test_http_error_and_pause(fake, monkeypatch):
 def test_state_file_private_and_cookie_summary_has_no_values(settings):
     future = time.time() + 3600
     write_state(settings.stars_state_path, state(srs="SECRET-VALUE", sso="SSO-SECRET", expires=future))
-    assert (settings.stars_state_path.stat().st_mode & 0o777) == 0o600
-    assert (settings.stars_dir.stat().st_mode & 0o777) == 0o700
+    assert sys.platform == "win32" or (settings.stars_state_path.stat().st_mode & 0o777) == 0o600
+    assert sys.platform == "win32" or (settings.stars_dir.stat().st_mode & 0o777) == 0o700
     infos = cookie_summary(settings.stars_state_path)
     assert {i.name for i in infos} == {SRS_COOKIE, SSO_COOKIE}
     assert "SECRET" not in repr(infos) and all(i.expires_at for i in infos)
@@ -223,7 +224,7 @@ def test_probe_saves_raw_privately_and_signin(fake, settings, tmp_path):
     ok = {r.name: r for r in results if r.ok}
     assert ok["exams_finals"].tables == 2 and ok["exams_finals"].title == "Final Exams"
     assert (out / "exams_finals.html").read_text() == fake.pages["/srs-v2/exams/finals"]
-    assert ((out / "home.html").stat().st_mode & 0o777) == 0o600
+    assert sys.platform == "win32" or ((out / "home.html").stat().st_mode & 0o777) == 0o600
     assert {r.name for r in results if not r.ok and r.error.startswith("http_status")} >= {"grades"}
 
     signin = capture_signin_page(STARS, SIGNIN_HOST, out, fake.http)
@@ -344,7 +345,7 @@ def test_login_records_signin_pages_without_values(settings, monkeypatch):
     first, second = (p.read_text() for p in saved)
     assert 'id="password"' in first and "21000001" not in first and 'value="pw"' not in first
     assert "Send to e-mail" in second and "123456" not in second and "SECRETTOKEN" not in second
-    assert all((p.stat().st_mode & 0o777) == 0o600 for p in saved)
+    assert sys.platform == "win32" or all((p.stat().st_mode & 0o777) == 0o600 for p in saved)
 
 
 def test_login_cancel_keeps_old_state(settings, monkeypatch):

@@ -2,7 +2,9 @@
 
 import plistlib
 import subprocess
+import sys
 
+import pytest
 from typer.testing import CliRunner
 
 from bilkent_asistan.config import load_settings
@@ -25,6 +27,7 @@ class FakeLaunchctl:
         return subprocess.CompletedProcess(cmd, rc, stdout=out if rc == 0 else "", stderr="boom" if rc else "")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="launchd yalnızca macOS")
 def test_plist_contents(isolated_home, tmp_path):
     (isolated_home).mkdir(parents=True)
     (isolated_home / "config.toml").write_text(
@@ -59,6 +62,7 @@ def test_brief_time_parsing(isolated_home):
     assert s.unknown_keys == ()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="launchd yalnızca macOS")
 def test_plist_wakes_on_exam_day_tick(isolated_home, tmp_path):
     isolated_home.mkdir(parents=True)
     (isolated_home / "config.toml").write_text("[sync]\ninterval_minutes = 120\n", encoding="utf-8")
@@ -86,6 +90,7 @@ def test_interval_has_floor(isolated_home):
     assert load_settings().unknown_keys == ()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="launchd yalnızca macOS")
 def test_install_failure_reported(isolated_home, tmp_path):
     settings = load_settings()
     try:
@@ -96,6 +101,7 @@ def test_install_failure_reported(isolated_home, tmp_path):
         raise AssertionError("hata bekleniyordu")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="launchd yalnızca macOS")
 def test_uninstall_and_status(tmp_path):
     fake = FakeLaunchctl()
     assert launchd.uninstall(directory=tmp_path, run=fake) is False
@@ -107,6 +113,7 @@ def test_uninstall_and_status(tmp_path):
     assert not (tmp_path / f"{launchd.SYNC_LABEL}.plist").exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="launchd yalnızca macOS")
 def test_schedule_cli(isolated_home, tmp_path, monkeypatch):
     fake = FakeLaunchctl(print_rc=113)
     monkeypatch.setattr(cli, "schedule_backend", lambda: launchd)  # her OS'ta launchd yolu

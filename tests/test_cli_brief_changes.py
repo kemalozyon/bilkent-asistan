@@ -1,5 +1,6 @@
 """`bilkent changes`, `bilkent brief` ve arka plan sync'inin bildirimi."""
 
+import sys
 import logging
 from datetime import timedelta
 
@@ -134,7 +135,7 @@ def test_brief_notify_writes_file_and_notifies(changed, env, notifier, monkeypat
     assert body.startswith("3 teslim (ilki 1 gün 23 saat sonra), 2 önemli değişiklik")
     path = env / "briefs" / "2026-01-01.txt"
     assert "Diğer değişiklikler (3" in path.read_text(encoding="utf-8")
-    assert (path.stat().st_mode & 0o077) == 0
+    assert sys.platform == "win32" or (path.stat().st_mode & 0o077) == 0
     # --notify görüldü damgası atmaz.
     assert "Diğer değişiklikler (3" in runner.invoke(cli.app, ["brief"]).output
 

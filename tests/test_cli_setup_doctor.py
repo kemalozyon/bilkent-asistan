@@ -1,3 +1,4 @@
+import sys
 import logging
 
 import pytest
@@ -68,7 +69,7 @@ def test_setup_stores_token_without_printing_it(env, caplog, isolated_home):
     assert env["store"].get(MOODLE_TOKEN) == FAKE_TOKEN
     assert "Bağlandı: Fake University Moodle" in result.output
     assert_no_secrets(result.output, caplog)
-    assert (isolated_home.stat().st_mode & 0o077) == 0
+    assert sys.platform == "win32" or (isolated_home.stat().st_mode & 0o077) == 0
 
 
 def test_setup_bad_password(env, caplog):

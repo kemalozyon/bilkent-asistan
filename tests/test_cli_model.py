@@ -1,3 +1,4 @@
+import sys
 import json
 import stat
 
@@ -91,7 +92,7 @@ def test_use_gemini_happy_path(isolated_home, secrets, server, monkeypatch):
     assert settings.llm.timeout == 60.0 and settings.sync.interval_minutes == 90
     text = config_text(isolated_home)
     assert "# yorum kalır" in text and "base_url" not in text and GOOD_KEY not in text
-    assert stat.S_IMODE((isolated_home / "config.toml").stat().st_mode) == 0o600
+    assert sys.platform == "win32" or stat.S_IMODE((isolated_home / "config.toml").stat().st_mode) == 0o600
     assert server.requests[0].url == "https://generativelanguage.googleapis.com/v1beta/openai/models"
 
 

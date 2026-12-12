@@ -1,5 +1,6 @@
 """Platformlar arası parçalar: Windows/systemd zamanlayıcıları, bildirimler, pano, tarayıcı, kilit."""
 
+import sys
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -62,6 +63,7 @@ def test_systemd_units(isolated_home, monkeypatch):
     assert "OnCalendar=*-*-* 07:45:00" in brief_timer and "Persistent=true" in brief_timer
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="systemd yalnızca Linux")
 def test_systemd_passes_custom_home(isolated_home):
     settings = _settings(isolated_home)
     service = systemd.build_units(settings, "/x/bilkent")["bilkent-asistan-brief.service"]
