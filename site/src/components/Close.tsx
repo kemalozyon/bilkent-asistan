@@ -6,8 +6,9 @@ const EXTERNAL: Record<string, string> = { repo: REPO_URL, releases: RELEASES_UR
 /** Act 8 (#indir): Monumental editorial obsidian footer modeled on aerukart.com with bottom-left
  *  cyan-cobalt light wash, giant northeast arrow CTA, colossal italic Cormorant wordmark,
  *  and clean --content-inset padding so the fixed left utility rail never overlaps footer text. */
-export function Close({ copy, lang }: { copy: SiteCopy["close"]; lang: Lang }) {
-  const altHref = lang === "tr" ? "/en/" : "/";
+export function Close({ copy, lang, base = "", altHref }: { copy: SiteCopy["close"]; lang: Lang; base?: string; altHref?: string }) {
+  const alt = altHref ?? (lang === "tr" ? "/en/" : "/");
+  const to = (href: string) => (href.startsWith("#") ? base + href : href);
   const altLang = lang === "tr" ? "en" : "tr";
 
   return (
@@ -21,7 +22,7 @@ export function Close({ copy, lang }: { copy: SiteCopy["close"]; lang: Lang }) {
           </h2>
           <p className="footer-description">{copy.line}</p>
           <div className="footer-actions">
-            <a className="button button-blue" href="#kurulum" data-hero-download>
+            <a className="button button-blue" href={to("#kurulum")} data-hero-download>
               <Down />
               <span data-download-label>
                 <RollText text={copy.button} />
@@ -33,7 +34,7 @@ export function Close({ copy, lang }: { copy: SiteCopy["close"]; lang: Lang }) {
             </a>
           </div>
         </div>
-        <a className="footer-big-arrow" href="#kurulum" aria-label={copy.button} data-hero-download>
+        <a className="footer-big-arrow" href={to("#kurulum")} aria-label={copy.button} data-hero-download>
           <ArrowNE className="footer-arrow-svg" />
         </a>
       </div>
@@ -46,13 +47,13 @@ export function Close({ copy, lang }: { copy: SiteCopy["close"]; lang: Lang }) {
         <p className="footer-disclaimer">{copy.disclaimer}</p>
         <nav aria-label={lang === "tr" ? "Alt bağlantılar" : "Footer links"}>
           {copy.links.map(([label, href]) => (
-            <a key={label} href={EXTERNAL[href] ?? href}>
+            <a key={label} href={EXTERNAL[href] ?? to(href)}>
               {label}
             </a>
           ))}
         </nav>
         <div className="footer-legal">
-          <a href={altHref} hrefLang={altLang} data-lang-switch={altLang}>
+          <a href={alt} hrefLang={altLang} data-lang-switch={altLang}>
             {copy.langLink}
           </a>
         </div>

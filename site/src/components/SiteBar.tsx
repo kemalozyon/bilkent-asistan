@@ -3,9 +3,26 @@ import { BrandMark, Down, Ic, RELEASES_URL, REPO_URL, RollText } from "./bits";
 
 /** 3-column sticky architectural header (brand left, frosted-glass nav centered, cyan-cobalt CTA right)
  *  plus Aeruk-style fixed left vertical 52x52 square glass utility rail cleanly positioned in column 1. */
-export function SiteBar({ copy, skip, lang }: { copy: SiteCopy["nav"]; skip: string; lang: Lang }) {
-  const altHref = lang === "tr" ? "/en/" : "/";
+/** base: "" on the home page; on a sub-page the home path ("/" or "/en/"), so "#kurulum" points home.
+ *  altHref: the same page in the other language. current: marks the active sub-page link. */
+export function SiteBar({
+  copy,
+  skip,
+  lang,
+  base = "",
+  altHref,
+  current,
+}: {
+  copy: SiteCopy["nav"];
+  skip: string;
+  lang: Lang;
+  base?: string;
+  altHref?: string;
+  current?: "story";
+}) {
+  const alt = altHref ?? (lang === "tr" ? "/en/" : "/");
   const altLang = lang === "tr" ? "en" : "tr";
+  const to = (href: string) => (href.startsWith("#") ? base + href : href);
 
   return (
     <>
@@ -14,7 +31,7 @@ export function SiteBar({ copy, skip, lang }: { copy: SiteCopy["nav"]; skip: str
       </a>
 
       <header className="site-header">
-        <a className="brand" href="#top" aria-label="Bilkent Asistan">
+        <a className="brand" href={base || "#top"} aria-label="Bilkent Asistan">
           <BrandMark size={30} />
         </a>
 
@@ -36,10 +53,13 @@ export function SiteBar({ copy, skip, lang }: { copy: SiteCopy["nav"]; skip: str
 
         <nav id="main-navigation" className="main-nav" aria-label={lang === "tr" ? "Ana gezinme" : "Main navigation"}>
           {copy.links.map(([label, href]) => (
-            <a key={href} href={href} data-nav-link={href}>
+            <a key={href} href={to(href)} data-nav-link={base ? undefined : href}>
               <RollText text={label} />
             </a>
           ))}
+          <a href={copy.story[1]} aria-current={current === "story" ? "page" : undefined}>
+            <RollText text={copy.story[0]} />
+          </a>
 
           <div className="menu-socials">
             <a href={REPO_URL} target="_blank" rel="noreferrer" aria-label={copy.railGithub}>
@@ -48,13 +68,13 @@ export function SiteBar({ copy, skip, lang }: { copy: SiteCopy["nav"]; skip: str
             <a href={RELEASES_URL} target="_blank" rel="noreferrer" aria-label={copy.railDownload}>
               <Down />
             </a>
-            <a href={altHref} hrefLang={altLang} aria-label={copy.langSwitchAria} data-lang-switch={altLang}>
+            <a href={alt} hrefLang={altLang} aria-label={copy.langSwitchAria} data-lang-switch={altLang}>
               <span>{copy.langSwitch}</span>
             </a>
           </div>
         </nav>
 
-        <a className="button button-blue header-cta" href="#kurulum">
+        <a className="button button-blue header-cta" href={to("#kurulum")}>
           <RollText text={copy.download} />
         </a>
       </header>
@@ -68,7 +88,7 @@ export function SiteBar({ copy, skip, lang }: { copy: SiteCopy["nav"]; skip: str
         </a>
         <a
           className="language-switch"
-          href={altHref}
+          href={alt}
           hrefLang={altLang}
           aria-label={copy.langSwitchAria}
           title={copy.langSwitchAria}

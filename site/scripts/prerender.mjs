@@ -14,8 +14,18 @@ const { render } = await import(pathToFileURL(path.join(root, ".ssr", "render.js
 const SITE = "https://bilkent-asistan.kemalozyon.com";
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-for (const [lang, out] of [["tr", "index.html"], ["en", "en/index.html"]]) {
-  const r = render(lang);
+// Each page in both languages: [lang, page, output file, path]. TR and EN twins point at each other.
+const PAGES = [
+  ["tr", "home", "index.html", "/"],
+  ["en", "home", "en/index.html", "/en/"],
+  ["tr", "story", "hikaye/index.html", "/hikaye/"],
+  ["en", "story", "en/story/index.html", "/en/story/"],
+];
+const pathOf = (page, lang) => PAGES.find((p) => p[0] === lang && p[1] === page)[3];
+
+for (const [lang, page, out, urlPath] of PAGES) {
+  const r = render(lang, page);
+  const other = lang === "tr" ? "en" : "tr";
   if (!template.includes('<div id="root"></div>')) throw new Error("prerender: the template has no empty #root");
   const html = template
     .replace(/__LANG__/g, lang)
@@ -23,10 +33,11 @@ for (const [lang, out] of [["tr", "index.html"], ["en", "en/index.html"]]) {
     .replace(/__DESCRIPTION__/g, esc(r.description))
     .replace(/__OG_DESCRIPTION__/g, esc(r.ogDescription))
     .replace(/__OG_LOCALE__/g, lang === "tr" ? "tr_TR" : "en_US")
-    .replace(/__URL__/g, `${SITE}${lang === "tr" ? "/" : "/en/"}`)
-    .replace(/__ALT_HREF__/g, `${SITE}${lang === "tr" ? "/en/" : "/"}`)
+    .replace(/__URL__/g, `${SITE}${urlPath}`)
+    .replace(/__ALT_HREF__/g, `${SITE}${pathOf(page, other)}`)
+    .replace(/__XDEFAULT__/g, `${SITE}${pathOf(page, "tr")}`)
     .replace(/__SITE__/g, SITE)
-    .replace(/__ALT_LANG__/g, lang === "tr" ? "en" : "tr")
+    .replace(/__ALT_LANG__/g, other)
     .replace('<div id="root"></div>', r.html);
   const file = path.join(dist, out);
   fs.mkdirSync(path.dirname(file), { recursive: true });

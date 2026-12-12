@@ -3478,3 +3478,538 @@ textarea:focus-visible {
     justify-self: start;
   }
 }
+
+/* ============================================================================
+   Story page (/hikaye/, /en/story/): layered campus hero, scrubbed film, end card
+   ============================================================================ */
+.ps-hero-stage {
+  --ps-shift: 13svh;
+  background: var(--bg);
+}
+
+/* Four planes cut from the film's campus world, aligned full-frame and shifted down so the sky holds
+   the headline. Each moves at its own rate off the act's --sc-p; contact points are the pivots. */
+.ps-layer {
+  position: absolute;
+  left: 0;
+  top: var(--ps-shift);
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+}
+
+.ps-plate {
+  transform-origin: 50% 60%;
+  transform: scale(calc(1.02 + var(--sc-p, 0) * 0.05));
+}
+
+.ps-mid {
+  transform-origin: 50% 58%;
+  transform: translate3d(0, calc(var(--sc-p, 0) * -1.2vh), 0) scale(calc(1 + var(--sc-p, 0) * 0.1));
+}
+
+.ps-kemal {
+  transform-origin: 50% 66%;
+  transform: translate3d(0, calc(var(--sc-p, 0) * -2.5vh), 0) scale(calc(1 + var(--sc-p, 0) * 0.2));
+}
+
+.ps-fg {
+  transform-origin: 50% 52%;
+  transform: scale(calc(1 + var(--sc-p, 0) * 0.42));
+}
+
+/* A scrim only where the copy sits: the top band, from the page ground into the sky. */
+.ps-hero-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    var(--bg) 0%,
+    var(--bg) var(--ps-shift),
+    rgba(1, 3, 7, 0.9) calc(var(--ps-shift) + 18%),
+    rgba(1, 3, 7, 0.72) calc(var(--ps-shift) + 31%),
+    rgba(1, 3, 7, 0) calc(var(--ps-shift) + 46%)
+  );
+}
+
+/* Hand-off: the campus darkens into the film's first frame (a bedroom at night). */
+.ps-hero-fade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--bg);
+  opacity: clamp(0, calc((var(--sc-p, 0) - 0.68) * 3.2), 1);
+}
+
+.ps-hero-copy {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--header-height) + 3svh);
+  width: min(760px, calc(100% - 2 * var(--content-inset)));
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(14px, 2.2svh, 22px);
+  text-align: center;
+  transform: translate3d(0, calc(var(--sc-p, 0) * -7vh), 0);
+}
+
+.ps-hero-copy h1 {
+  color: #ffffff;
+  font-size: clamp(40px, min(5.4vw, 7.4svh), 76px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.ps-hero-copy h1 em {
+  font-size: 1.28em;
+  letter-spacing: -0.02em;
+}
+
+.ps-hero-copy > p {
+  max-width: 600px;
+  color: #dbe3e8;
+  font-size: clamp(15px, 1.9svh, 18px);
+  font-weight: 500;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.ps-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.ps-hero-copy .ps-choice-note {
+  max-width: 520px;
+  padding: 5px 12px;
+  background: rgba(1, 3, 7, 0.82);
+  color: #e4f3fc;
+  font-size: 13px;
+}
+
+.ps-play {
+  width: 13px;
+  height: 13px;
+  margin-right: 9px;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+/* ---------- The film ---------- */
+.ps-film-stage {
+  background: #000000;
+}
+
+.ps-film-stage video[data-sc-scrub],
+.ps-film-stage .sc-stage__poster {
+  object-fit: cover;
+}
+
+.ps-chapter {
+  position: absolute;
+  left: var(--content-inset);
+  top: calc(var(--header-height) + 18px);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: rgba(1, 3, 7, 0.72);
+  border-left: 2px solid var(--cyan);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ps-chapter:empty {
+  display: none;
+}
+
+.ps-subtitle {
+  position: absolute;
+  left: 50%;
+  bottom: 7svh;
+  z-index: 3;
+  width: min(980px, calc(100% - 2 * var(--content-inset)));
+  translate: -50% 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: bottom 0.5s var(--ease);
+}
+
+.ps-subtitle span {
+  padding: 12px 22px;
+  background: rgba(1, 3, 7, 0.8);
+  color: #ffffff;
+  font-size: clamp(17px, 1.55vw, 24px);
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+  transition: opacity 0.25s var(--ease), font-size 0.5s var(--ease);
+}
+
+.ps-subtitle.is-empty span {
+  opacity: 0;
+}
+
+/* The peak: on campus the subtitle becomes the headline of the frame. */
+.ps-film-stage.is-peak .ps-subtitle {
+  bottom: 12svh;
+}
+
+.ps-film-stage.is-peak .ps-subtitle span {
+  padding: 16px 28px;
+  border-left: 3px solid var(--cyan);
+  font-size: clamp(22px, 2.4vw, 38px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ps-rail {
+  position: absolute;
+  right: var(--content-inset);
+  top: 50%;
+  z-index: 3;
+  translate: 0 -50%;
+}
+
+.ps-rail ol {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.ps-rail button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 0 7px 10px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  filter: drop-shadow(0 1px 2px rgba(1, 3, 7, 0.7));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease), color 0.2s var(--ease);
+}
+
+.ps-rail-name {
+  padding: 4px 9px;
+  background: rgba(1, 3, 7, 0.82);
+  opacity: 0;
+  translate: 6px 0;
+  transition: opacity 0.2s var(--ease), translate 0.2s var(--ease);
+}
+
+.ps-rail button[aria-current] .ps-rail-name,
+.ps-rail button:hover .ps-rail-name,
+.ps-rail button:focus-visible .ps-rail-name {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.ps-rail-tick {
+  width: 14px;
+  height: 3px;
+  background: currentColor;
+  transition: width 0.3s var(--ease);
+}
+
+.ps-rail button:hover,
+.ps-rail button:focus-visible {
+  color: #ffffff;
+}
+
+.ps-rail button[aria-current] {
+  color: #ffffff;
+}
+
+.ps-rail button[aria-current] .ps-rail-tick {
+  width: 26px;
+  background: var(--cyan);
+}
+
+.ps-rail button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* Over the bright film the site's fixed rail needs its own ground. */
+.site-shell--story .social-rail a {
+  background: rgba(1, 3, 7, 0.66);
+}
+
+/* Narration as text: screen readers always, everyone under reduced motion. */
+.ps-transcript {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- End card ---------- */
+.ps-end {
+  position: relative;
+  padding-block: calc(var(--text-section-space) * 1.2);
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+
+.ps-end-kicker {
+  color: var(--cyan);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ps-end h2 {
+  margin-top: 22px;
+  color: #ffffff;
+  font-size: clamp(40px, 6vw, 92px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.ps-end h2 em {
+  font-size: 1.3em;
+  letter-spacing: -0.02em;
+}
+
+.ps-end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: clamp(32px, 4vw, 48px);
+}
+
+.ps-end-actions .arrow-icon {
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+}
+
+.ps-credits {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px 44px;
+  margin-top: clamp(48px, 6vw, 80px);
+}
+
+.ps-credits dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ps-credits dd {
+  margin-top: 6px;
+  color: #e4f3fc;
+  font-size: 14px;
+}
+
+/* ---------- Watch-with-sound dialog ---------- */
+.ps-dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+}
+
+.ps-dialog::backdrop {
+  background: rgba(1, 3, 7, 0.88);
+}
+
+.ps-dialog-frame {
+  position: relative;
+  width: min(1120px, 92vw, calc(80svh * 16 / 9));
+  padding-top: 48px;
+}
+
+.ps-dialog video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+  border: 1px solid rgba(23, 193, 254, 0.3);
+}
+
+.ps-dialog-close {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--glass-border);
+  background: rgba(1, 3, 7, 0.9);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ps-dialog-close:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* ---------- Phones: the 16:9 film sits in a band, chapter above it, subtitles below ---------- */
+@media (max-width: 800px) {
+  /* Portrait: the scene box is the lower 62% of the screen, so cover-scaling keeps whole figures. */
+  .ps-hero-stage {
+    --ps-shift: 38svh;
+  }
+
+  .ps-layer {
+    height: 62svh;
+  }
+
+  .ps-hero-copy {
+    top: calc(var(--header-height) + 2svh);
+  }
+
+  .ps-hero-copy > p {
+    font-size: 15px;
+  }
+
+  .ps-actions .button {
+    flex: 1 1 160px;
+  }
+
+  .ps-fg {
+    transform: scale(calc(1 + var(--sc-p, 0) * 0.2));
+  }
+
+  .ps-film-stage video[data-sc-scrub],
+  .ps-film-stage .sc-stage__poster {
+    object-fit: contain;
+  }
+
+  .ps-chapter {
+    top: auto;
+    bottom: calc(50% + 28.125vw + 12px);
+  }
+
+  .ps-subtitle,
+  .ps-film-stage.is-peak .ps-subtitle {
+    top: calc(50% + 28.125vw + 16px);
+    bottom: auto;
+  }
+
+  .ps-subtitle span {
+    font-size: 16px;
+  }
+
+  .ps-film-stage.is-peak .ps-subtitle span {
+    font-size: 20px;
+  }
+
+  .ps-rail {
+    top: auto;
+    right: auto;
+    left: var(--content-inset);
+    bottom: 4svh;
+    translate: none;
+  }
+
+  .ps-rail ol {
+    grid-auto-flow: column;
+  }
+
+  .ps-rail button {
+    padding: 12px 6px;
+  }
+
+  .ps-rail-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ps-credits {
+    flex-direction: column;
+    gap: 18px;
+  }
+}
+
+/* Reduced motion: no scrub, no pin. The film becomes a still with the full narration under it. */
+@media (prefers-reduced-motion: reduce) {
+  .ps-film {
+    height: auto !important;
+  }
+
+  .ps-film-stage {
+    position: relative;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .ps-subtitle,
+  .ps-chapter,
+  .ps-rail {
+    display: none;
+  }
+
+  .ps-transcript {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 56px var(--content-inset);
+  }
+
+  .ps-transcript h2 {
+    color: #ffffff;
+    font-size: 28px;
+  }
+
+  .ps-transcript h3 {
+    margin-top: 28px;
+    color: var(--cyan);
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .ps-transcript p {
+    margin-top: 8px;
+    color: #c9d2d8;
+    line-height: 1.6;
+  }
+}

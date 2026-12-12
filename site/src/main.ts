@@ -5,6 +5,7 @@ import { initHeroChrome } from "./client/chrome3d";
 import { initApproachAndNav } from "./client/approach";
 import { initShowcase } from "./client/showcase";
 import { initContact } from "./client/contact";
+import { initStoryFilm } from "./client/storyfilm";
 
 type ScrollCraftApi = { layout: () => void };
 declare global {
@@ -28,6 +29,7 @@ async function boot() {
   const sc = window.ScrollCraft;
   const api = sc ? sc.mount(document.body) : null;
   const smooth = initSmooth();
+  initStoryFilm(smooth);
   const relayout = () => {
     api?.layout();
     smooth?.resize();

@@ -2,6 +2,7 @@ import { COPY } from "./i18n/translations";
 import type { Lang } from "./i18n/translations";
 import { SiteBar } from "./components/SiteBar";
 import { Hero } from "./components/Hero";
+import { ProjectStory } from "./components/ProjectStory";
 import { DailyFeatures } from "./components/Features";
 import { ApproachSync, Architecture } from "./components/Story";
 import { Interfaces } from "./components/Claude";
@@ -18,8 +19,34 @@ import { Close } from "./components/Close";
   Satoshi Bold + Cormorant Garamond Italic display contrast, and interactive Blender 3D chrome B.
   Prerendered to static HTML per language at build time (scripts/prerender.mjs).
 */
-export function App({ lang }: { lang: Lang }) {
+export type Page = "home" | "story";
+
+/** The other-language twin of each page, and each page's home path for "#…" links. */
+export const PAGE_PATHS: Record<Page, Record<Lang, string>> = {
+  home: { tr: "/", en: "/en/" },
+  story: { tr: "/hikaye/", en: "/en/story/" },
+};
+
+export function App({ lang, page = "home" }: { lang: Lang; page?: Page }) {
   const c = COPY[lang];
+  const other: Lang = lang === "tr" ? "en" : "tr";
+  if (page === "story") {
+    const home = PAGE_PATHS.home[lang];
+    return (
+      <div className="site-shell site-shell--story">
+        <div className="site-grid" aria-hidden="true">
+          {Array.from({ length: 13 }).map((_, i) => (
+            <i key={i} />
+          ))}
+        </div>
+        <SiteBar copy={c.nav} skip={c.skip} lang={lang} base={home} altHref={PAGE_PATHS.story[other]} current="story" />
+        <main id="main">
+          <ProjectStory copy={c.storyPage} lang={lang} home={home} />
+        </main>
+        <Close copy={c.close} lang={lang} base={home} altHref={PAGE_PATHS.story[other]} />
+      </div>
+    );
+  }
   return (
     <div className="site-shell">
       <div className="site-grid" aria-hidden="true">
