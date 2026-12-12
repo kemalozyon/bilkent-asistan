@@ -1,11 +1,17 @@
 {
-  // Tanıtım sitesi: yalnızca statik dosyalar (Worker kodu yok).
+  // Tanıtım sitesi: statik dosyalar + tek endpoint (POST /api/contact → Resend). Worker yalnızca
+  // /api/* için çalışır; geri kalan her istek doğrudan dist/'ten sunulur.
   // Cloudflare panelindeki Worker adı buradaki "name" ile aynı olmalı.
+  // Gizli değerler (repoya girmez): npx wrangler secret put RESEND_API_KEY | CONTACT_TO | CONTACT_FROM
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "bilkent-asistan",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true }
 }

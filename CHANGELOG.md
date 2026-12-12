@@ -1,6 +1,18 @@
 # Değişiklikler
 
-## Yayımlanmadı — 28 Kasım test bulguları (madde 1–18)
+## 0.1.0 — 2026-12-12 (ilk yayın)
+
+### Düzeltme
+- STARS'ta boş devam hücresi ("/ 2": yoklama işlenmemiş ya da ders yapılmamış) artık kaçırılmış
+  sayılmaz. `get_attendance` limit satırlarında `unrecorded_sessions` / `unrecorded_hours`, ders
+  özetinde `ratio_recorded` (yalnızca işlenmiş oturumlardan oran) ve `unrecorded_note`.
+- Hoca mailindeki son tarih kaçmıyor: "upload/submit … by" (edilgen "should be submitted … by" dahil) ve
+  "teslim … kadar" görev sayılır; "which was initially the 9th" gibi eski tarih yeni tarih sanılmaz; saat
+  `due_time` olarak saklanır ("by noon" 12:00, "midnight" 23:59, "5 pm"). Migration 0026, mailler yeniden taranır.
+- Mail ile Moodle tarihi farklıysa Moodle ancak son tarihi mailden sonra gerçekten değiştiyse (kayıtlı
+  `due_changed`) esas alınır; sync'in kaydı ilk görme zamanı artık ölçüt değil (çelişki sessizce gizleniyordu).
+
+### 28 Kasım test bulguları (madde 1–18)
 
 MCP tool'larının gerçek veriyle 28 Kasım testinde bulunan 18 sorun düzeltildi. Düzeltmeler ortak servis
 katmanında olduğu için CLI (`week`, `brief`, `grade`, `course` …) da aynı sonucu verir. MCP alan adları

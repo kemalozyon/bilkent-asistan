@@ -236,3 +236,107 @@ Not verified: a real phone, a cold scroll by a person, contrast measured by the 
 **Fingerprint gate.** vs v1 (live surface): differs on grammar, nav, hero, signature (4). vs v2 (filmic): differs on all six. Close (giant name across the page) is shared with v1's close-word.
 
 **Checks.** Headless Chrome: 1440x900 TR and EN, 390x844, the sort demo (plays once on entry, replays on the button, reduced motion shows it sorted). taste-skill copy-lint: 0 FAIL (one stat-strip warning for the numbered install steps). `npm run build` prerenders both languages. Not run: taste-skill gate/consistency, scroll-craft shoot.mjs contrast pass, a real phone.
+
+---
+
+## v5: continuous-scroll product dossier (2026-12-03)
+
+**The ask, verbatim:** "install those skills [scroll-craft, design-dna, taste-skill] and after installing them change our design a little bit. The purpuse of web site should be clear and each feature detaily must showned. @[geminiImages] in that directory you have everyting you need for implementin continues scroll"
+
+Self-authored under explicit creative delegation from the prompt above, grounded in the repository's code (`README.md`, `CHANGELOG.md`, `ui/src/app/App.tsx`, `ui/src/views/*`, `src/bilkent_asistan/interfaces/mcp_server.py`) and the owner-supplied `geminiImages` asset set.
+
+### The eight topics
+
+1. **Vibe:** clear, calm, architectural, tactile. References: an annotated university timetable board, a clean Swiss technical manual, dawn light across an oak study desk. (authored from prompt + v4 DNA)
+2. **Journey, in order:** unmistakable purpose on screen one (what Bilkent Asistan is, who it serves, how Moodle + STARS + Bilkent Mail connect locally), the 3-source architecture map, the friction of 3 separate campus systems wiping across the desk, camera dolly into the laptop screen, the live scroll-scrubbed sync & cross-check peak, deep-dive walkthrough of all 8 product capabilities (daily timeline, snapshot diffing & 08:30 brief, smart read-only mail triage & local drafts, FTS5 search & course/TA roster, then the 4 full-screen academic calculators in a lateral pan, then the 3 interfaces: Desktop App, Claude MCP with 32 tools & 4 MCP Apps views, CLI & offline Ollama), macro laptop-edge scrub for local-first security, 3-way installation & FAQ, and sunrise campus arrival.
+3. **Energy:** crisp high-clarity opening, rising tension across the three night-desk wipes, quiet anticipation during the camera dolly into the laptop, highest kinetic/informational energy on the live sync peak, measured analytical rhythm across the detailed feature chapters and horizontal academic gallery, quiet macro calm on privacy, grounded resolve on the sunrise walkway.
+4. **Feeling, stage by stage, and the one moment:**
+   - Act 1 (`#top`, hero): **clarity & recognition** — plain statement of purpose beside the 3-plane dawn desk (`plate` + `subject` + `fore`) where the live `Bugün` window emerges as you scroll.
+   - Act 2 (`#amac`, architecture): **orientation** — seeing at a glance how Moodle, STARS and Bilkent Mail feed one local `data.db` file and three interfaces.
+   - Act 3 (`#sorun`, three silos): **friction** — three full-stage `reveal` wipes (`02-moodle`, `02-stars`, `02-mail`) naming the exact student pain in each silo.
+   - Act 4 (`#gecis`, turn): **anticipation** — scroll scrubs `03-turn.mp4` straight into the glowing laptop screen before the sync begins.
+   - Act 5 (`#nasil`, live sync peak): **relief ("aha")** — scrolling reconciles six raw records from three systems, crosses out club spam and a cancelled 13:30 lecture, verifies `FF-B05` from mail, and locks the day's schedule and 08:30 brief into place.
+   - Act 6 (`#ozellikler`, daily features): **control** — full-window, uncropped breakdowns of Today & Week, Snapshot Changes & 08:30 Brief, Read-Only Mail Triage & Drafts, and SQLite FTS5 Search & Course Roster.
+   - Act 7 (`#akademik`, academic rail): **competence** — lateral `pan` across four full-size screens (Syllabus Grade Calculator, De Morgan FZ Attendance Guard, Mail-Verified Exams, Credit-Weighted GPA Simulator) with complete specs.
+   - Act 8 (`#arayuzler`, Claude & CLI): **agency & trust** — `29` read/sync MCP tools, `3` user-approved local grade writes with live confirmation UI, `0` submit/send tools, plus CLI & local Ollama.
+   - Act 9 (`#gizlilik`, local privacy): **safety** — scroll scrubs `07-local.mp4` along the closed brushed-aluminium laptop edge while proving passwords and `data.db` never leave the machine.
+   - Act 10 (`#kurulum`, install & FAQ): **readiness** — three clear install paths (Desktop App, Claude `.mcpb`, `uv` CLI) and complete answers to student questions.
+   - Act 11 (`#indir`, campus sunrise): **resolve** — pinned sunrise walkway (`09-close`) holding on the primary download CTA and project colophon.
+   - **The peak:** "You push into the laptop on the desk and your scroll literally runs the sync: spam disappears, a TA's cancellation mail crosses out your 13:30 class, and your whole day snaps into order." Lives in `#nasil`.
+   - **Tell someone:** "It's the site where scrolling pushes into a dorm desk laptop and reconciles Moodle, STARS and Bilkent mail into one local schedule right under your wheel."
+   - **Authored silence:** Act 4 (`#gecis`, `03-turn.mp4` dolly-in) deliberately carries minimal copy so the quiet camera approach sets up the dense Live Sync peak.
+5. **What no other site does:** Scroll-driven cross-source reconciliation (`src/client/sync.ts`) reading `--sc-p` directly: raw records from Moodle, STARS and Bilkent Mail pass through real Bilkent rules (List-Id spam drop, STARS/Moodle duplicate quiz suppression, mail-to-STARS lecture cancellation link, mail-to-exam room confirmation) to assemble the day's timeline and 08:30 brief.
+6. **Distance from premium-minimal:** Warm architectural editorial (`#f8f6f0` paper, `#11100e` ink, `#2f6b47` Bilkent Asistan forest green) paired with deep slate-dawn photographic stages (`#0d1115` ground, `#f6f3ec` bone ink) so product specs stay razor-sharp while scroll transitions feel cinematic.
+7. **One world or scenes:** Continuous scroll across alternating photographic stages and warm-paper product chapters — kept inside v4's Design DNA ("change our design a little bit") while restoring continuous scroll choreography.
+8. **Assets:** All owner-supplied in `geminiImages` (`01-hero-plate`, `01-hero-subject` alpha cutout, `01-hero-fore` keyed alpha cutout, `01-hero-m`, `02-moodle`, `02-stars`, `02-mail`, `03-turn.mp4` + `-m`, `07-local.mp4` + portrait crop `-m`, `09-close` + `-m`) plus the six light-theme app screenshots (`ui-today`, `ui-changes`, `ui-grade`, `ui-attendance`, `ui-exams`, `ui-gpa`) and real SVG icons. Zero kie.ai spend.
+
+### Grammar, fingerprint gate, score
+
+- **Grammar:** Scroll-choreographed product dossier (warm-paper product specification spreads bridged by pinned multi-plane, wipe, pan, and video-scrub stages, navigated via a live chapter-tracking floating pill bar and top progress hairline). Why the stock eight lost on their own: pure `filmic one-shot` and `continuous world` forbid jump navigation and detailed feature specification tables, which directly violates "each feature detaily must showned"; `live surface` forbids photographic footage (`geminiImages`); `chaptered editorial` forbids two `scrub` clips and pinned wipes; `poster`, `gallery`, `split stage`, and `cutlist` do not fit a multi-capability software explainer with two camera moves.
+- **Fingerprint check (must differ on >= 4 of 6 against every row):**
+  - vs `bilkent-asistan` (v1): differs on all **6/6** (grammar, live chapter pill nav, 3-plane photographic pinned hero, 11-act alternating pin/scrub/pan/flow sequence at ~23vh, pinned campus sunrise close, scroll-scrubbed cross-source reconciliation with rule badges).
+  - vs `bilkent-asistan v2`: differs on **6/6** (grammar allows chapter jump nav & detailed light-ground feature spreads, chapter-tracking pill nav vs minimal no-link bar, purpose-first split + 3-plane hero with live `ui-today` reveal vs corner dark kinetic hero, 11-act alternating sequence with `pan` academic screen gallery & 4-chapter daily deep-dive, campus close with 3-way quick-start dock, cross-source rule reconciliation vs v2's packet fold).
+  - vs `bilkent-asistan v4`: differs on **6/6** (grammar uses pinned/scrubbed/panned scroll acts instead of flow-only, chapter-tracking progress pill nav without marquee ribbon, pinned 3-plane cutout hero vs static flat-plate hero, 11 acts with 2 scrubs + pan + wipes at ~23vh vs 11.5vh flow-only, pinned sunrise campus close vs plain text + giant footer wordmark, scroll-driven `--sc-p` 6-record cross-source engine vs IntersectionObserver timer).
+
+| # | id | device | span | feeling | media |
+|---|---|---|---|---|---|
+| 1 | `#top` | `pin` + 3-plane `parallax` + pointer depth | 2.1 | clarity & recognition | `01-hero-plate`, `01-hero-subject`, `01-hero-fore`, `01-hero-m`, `ui-today` |
+| 2 | `#amac` | `flow` + `in` | flow | orientation | 3-source -> `data.db` -> 3-interface diagram |
+| 3 | `#sorun` | `pin` + `reveal` (3 full-bleed wipes) | 2.8 | friction | `02-moodle`, `02-stars`, `02-mail` |
+| 4 | `#gecis` | `scrub` (`dwell="0.35"`) | 2.4 | anticipation | `03-turn.mp4` / `03-turn-m.mp4` |
+| 5 | `#nasil` | `pin` + bespoke `--sc-p` (PEAK) | 3.5 | relief ("aha") | live 6-record reconciliation surface |
+| 6 | `#ozellikler` | `flow` + `in` | flow | control | `ui-today`, `ui-changes`, Mail Triage & FTS5 Roster UI |
+| 7 | `#akademik` | `pan` (4 full-window screens) | 3.3 | competence | `ui-grade`, `ui-attendance`, `ui-exams`, `ui-gpa` |
+| 8 | `#arayuzler` | `flow` + `in` + `count` (29, 3, 0, 25) | flow | agency & trust | Claude MCP approval UI + CLI & Ollama terminal |
+| 9 | `#gizlilik` | `scrub` (`dwell="0.35"`) | 2.4 | safety | `07-local.mp4` / `07-local-m.mp4` |
+| 10 | `#kurulum` | `flow` + `in` | flow | readiness | 3 install paths + FAQ |
+| 11 | `#indir` | `pin` + `parallax` + `spotlight` + `magnet` (holds) | 1.65 | resolve | `09-close` / `09-close-m` |
+
+
+---
+
+# v6 (2026-12-12): Aeruk Architectural Obsidian + Blender 3D Chrome Monograph
+
+Self-authored under explicit creative delegation. The user asked to scan the open reference site (`https://aerukart.com/`) using `design-dna`, `design-taste-frontend`, and `scroll-craft`, redesign `site/` to match its visual DNA, and generate a bespoke 3D model in Blender.
+
+## Design DNA & Aesthetic Range
+- **Reference scanned:** `https://aerukart.com/` (measured via `design-dna/scripts/measure-colors.mjs` -> `design-dna.json`).
+- **Aesthetic family:** Architectural dark editorial monograph (pure obsidian `#010307`/`#000000` with 12-column hairline grid `#ffffff0b`, electric cyan `#17c1fe` to deep cobalt `#0c477f` atmospheric light beams, strict `0px` architectural corners, `Satoshi` 400/500/700 + `Cormorant Garamond` 400 italic emphasis, `Geist Mono` for CLI & DB paths).
+- **Voice card (taste-skill):** Technical-plain Turkish & English; exact, direct, zero hype, zero em dashes, every fact grounded in the repo, real Bilkent Asistan screenshots and tool counts (`29` read/compute, `4` interactive MCP Apps views, `3` local approved writes, `0` submit/send).
+
+## The Eight Topics (v6)
+1. **Vibe:** Architectural obsidian monograph, luminous cobalt studio beam, polished liquid-chrome precision. Reference: `aerukart.com` editorial rhythm meets Bilkent's cobalt **B** identity.
+2. **Journey:** (1) Opening arrival + 3D chrome "B" sculptural story across 4 scroll beats -> (2) Real desktop app modules in staggered 10-col architectural gallery -> (3) Behind the architecture (3 sources -> local SQLite -> 3 doors) -> (4) Interactive 01/02/03 Approach & Live Sync reconciler -> (5) Claude MCP 32 tools + CLI & Ollama workbench -> (6) Local privacy proof ledger -> (7) 3-way Install, FAQ & Brevo Contact -> (8) Monumental italic serif colophon close.
+3. **Energy:** Sweeping calm cyan-cobalt opening -> kinetic sculptural 3D chrome peak -> structured gallery cadence -> interactive analytical focus -> composed privacy proof -> resolute monumental close.
+4. **Feeling curve & Peak:** See table below. Peak: dragging and scrolling around the Blender-sculpted liquid-chrome "B" emblem as its three interlocking facets catch cyan-cobalt studio light while the story chapters shift cleanly around it.
+5. **Signature move:** Custom Blender-sculpted 3-plane interlocking liquid-chrome "B" GLB (`bilkent-chrome.glb`) with scroll-choreographed 4-station spatial flight + live pointer-drag/keyboard 3D orbit + studio reflection lighting, paired downstream with the interactive 01/02/03 Live Sync reconciler.
+6. **Range:** High-contrast architectural dark editorial (zero rounded SaaS pills, zero warm cream/brass, zero violet).
+7. **Structure:** Distinct architectural sections bound together by one continuous 12-column hairline grid and directional cobalt-cyan light washes.
+8. **Assets:** Bespoke Blender 3D GLB + studio fallback poster (`bilkent-chrome.glb`, `bilkent-chrome-poster.png`) + existing real Bilkent Asistan desktop UI screenshots (`ui-today.jpg`, `ui-changes.jpg`, `ui-grade.jpg`, `ui-attendance.jpg`, `ui-exams.jpg`, `ui-gpa.jpg`) + real local brand/Lucide SVGs.
+
+## Feeling Curve (v6)
+| Act | Feeling | What causes it |
+|---|---|---|
+| 1 `#top` (Hero + 3D Chrome) | Awe & Clarity | Asymmetric cyan-cobalt studio light beam over obsidian grid, then the 3-plane liquid-chrome "B" orbiting across 4 editorial chapters under your scroll & pointer |
+| 2 `#ozellikler` (Selected Modules) | Recognition | Real Bilkent Asistan screens in an asymmetric 10-column staggered gallery with crisp white tags |
+| 3 `#amac` (Architecture) | Understanding | Spacious 3/7 editorial manifesto breaking down 3 Campus Sources -> `~/.bilkent-asistan/data.db` -> 3 Interfaces |
+| 4 `#nasil` (Approach & Live Sync) | Relief / Control | Radial cyan studio wash with numbered `01 / 02 / 03` switcher driving live reconciliation of 6 raw Moodle/STARS/Mail records into Today's schedule |
+| 5 `#arayuzler` (Claude MCP & CLI) | Confidence | Tabular verified counts (`29 / 4 / 3 / 0`), Claude approval card, and terminal CLI + Ollama chips |
+| 6 `#gizlilik` (Local Security) | Trust | Five explicit read-only & OS Keychain boundaries over deep ocean radial wash + GitHub source badge |
+| 7 `#kurulum` + `#iletisim` (Install, FAQ, Contact) | Readiness | Hairline 3-column install paths (Desktop App, Claude `.mcpb`, `uv` CLI), crisp FAQ, and architectural Brevo contact form |
+| 8 `#indir` (Monumental Footer) | Resolve | Bottom-left cyan-cobalt wash, giant northeast arrow CTA, and colossal Cormorant Garamond italic `BILKENT` signature |
+
+**The Peak:** "You scroll past the headline and a mirror-chrome 3D B emblem glides out of the cobalt beam, shifting left and right with each beat — and you can grab and spin it in your hand." Lives in `#top`.
+
+**Tell someone:** "It's the Bilkent student app site with a floating mirror-chrome 3D B you can spin in dark studio light before stepping through real Moodle/STARS screens."
+
+**Authored silence:** Generous negative obsidian space around the 3D chrome orbits and 130px architectural breaks between bands.
+
+## Grammar, Fingerprint Gate & Why Other 7 Lost
+- **Grammar:** Architectural Monograph Showcase (12-column obsidian hairline grid, sticky 3-column frosted header + fixed left square-glass utility rail, pinned 3D chrome sculptural prologue, asymmetric staggered 10-column UI gallery, interactive numbered approach switcher, monumental italic wordmark footer).
+- **Why the other 7 lost:** Filmic one-shot forbids persistent nav & chapter indexing; Chaptered editorial forbids sticky bar & 3D pinned hero; Live surface forbids display marketing hero & editorial typography; Continuous world requires chained footage; Typographic poster forbids real product UI screenshots; Gallery/catalog forbids argument narrative; Split stage enforces 50/50 split throughout; Rhythmic cutlist forbids pinning.
+- **Fingerprint Gate Check (vs all rows in `FINGERPRINTS.md`):**
+  - vs `v1`: differs on 6/6 (grammar, nav, hero, act-sequence, close, signature move).
+  - vs `v2`: differs on 6/6 (grammar, nav, hero, act-sequence, close, signature move).
+  - vs `v4`: differs on 6/6 (grammar, nav, hero, act-sequence, close, signature move).
+  - Passes cleanly (>= 4/6 against every existing row).

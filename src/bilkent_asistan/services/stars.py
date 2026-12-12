@@ -123,6 +123,17 @@ def build_attendance(store: Store, now: datetime, tz: str, course_id: int | None
             "status": status, "has_unknown_scopes": unknown_scopes,
             "rule_source": sorted({e["rule_source"] for e in limits}) or None,
         }
+        unrecorded = [r for r in rows if r["attended"] is None or r["hours"] is None]
+        if unrecorded:
+            rec = [r for r in rows if r["attended"] is not None and r["hours"] is not None]
+            rec_hours = sum(float(r["hours"]) for r in rec)
+            entry["unrecorded_sessions"] = len(unrecorded)
+            entry["unrecorded_hours"] = hours_value(sum(float(r["hours"] or 0) for r in unrecorded))
+            entry["ratio_recorded"] = (f"{100 * sum(float(r['attended']) for r in rec) / rec_hours:.2f}%"
+                                       if rec_hours else None)
+            entry["unrecorded_note"] = (f"{len(unrecorded)} oturumun yoklaması işlenmemiş (STARS'ta boş); "
+                                        "kaçırılmış sayılmadı. STARS'ın oranı bu saatleri devamsız sayar, "
+                                        "ratio_recorded yalnızca işlenmiş oturumlardandır.")
         if not limits:
             entry["reason"] = ("syllabus'ta devam kuralı bulunamadı" + ("" if rows else " ve STARS'ta yoklama yok"))
         elif status == "unknown":
@@ -144,7 +155,8 @@ def build_attendance(store: Store, now: datetime, tz: str, course_id: int | None
             entry["records"] = [{"untrusted_title": r["title"], "date": r["date"],
                                  "attended": hours_value(r["attended"]), "hours": hours_value(r["hours"]),
                                  "missed": bool(r["hours"] is not None and r["attended"] is not None
-                                                and r["attended"] < r["hours"])} for r in rows]
+                                                and r["attended"] < r["hours"]),
+                                 **({"unrecorded": True} if r["attended"] is None else {})} for r in rows]
         if label in primary:
             entry["limit"] = {k: v for k, v in primary[label].items() if k != "limits"}
         summaries.append(entry)

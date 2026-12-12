@@ -1,0 +1,345 @@
+{
+  "meta": {
+    "name": "aeruk-obsidian-chrome-dna",
+    "description": "Three-dimensional Design DNA extracted from https://aerukart.com/ and adapted for Bilkent Asistan: pure obsidian 12-column architectural grid, electric cyan-to-cobalt atmospheric light ramps, sharp zero-radius surfaces, Satoshi Bold paired with Cormorant Garamond Italic display accents, and an interactive Blender-sculpted 3D liquid-chrome centerpiece.",
+    "source_references": [
+      "https://aerukart.com/"
+    ],
+    "created_at": "2026-12-12T02:15:00+03:00"
+  },
+  "design_system": {
+    "color": {
+      "palette_type": "monochromatic-cyan-cobalt-on-obsidian",
+      "primary": {
+        "hex": "#0c477f",
+        "role": "Deep cobalt atmospheric light ramp base and primary gradient stop"
+      },
+      "secondary": {
+        "hex": "#080d14",
+        "role": "Dark slate elevated surface, card frames, and transition canvas"
+      },
+      "accent": {
+        "hex": "#17c1fe",
+        "role": "Electric cyan interactive focus, CTA highlight stop, active tab index, and arrow accent (measured accent cluster #0f6799)"
+      },
+      "neutral": {
+        "scale": [
+          "#fafafa",
+          "#f5f5f2",
+          "#d5dce1",
+          "#afb1b6",
+          "#6b7d8a",
+          "#2d3c4b",
+          "#080d14",
+          "#010307"
+        ],
+        "usage": "Lightest (#fafafa / #f5f5f2) for high-contrast primary foreground text and display headlines against the #010307/#000000 obsidian ground; #d5dce1 and #afb1b6 for secondary copy and eyebrows; #2d3c4b and rgba(255,255,255,0.043) for hairline 12-column grid rules; #010307/#000000 for primary canvas background."
+      },
+      "semantic": {
+        "success": "#35d09b",
+        "warning": "#f5b841",
+        "error": "#ff8f8f",
+        "info": "#17c1fe"
+      },
+      "surface": {
+        "background": "#010307",
+        "card": "#080d14",
+        "elevated": "rgba(255, 255, 255, 0.025)"
+      },
+      "contrast_strategy": "High-contrast warm bone-white (#f5f5f2) and pure white (#fafafa) ink on deep obsidian (#010307 / #000000) and dark cobalt washes (#041e38), keeping body text well above WCAG AA 4.5:1 and large display headings above 12:1.",
+      "measurement": {
+        "k": 8,
+        "sampling": {
+          "method": "deterministic_stratified",
+          "max_pixels": 160000,
+          "sampled_pixels": 160000
+        }
+      },
+      "measured_palette": [
+        { "hex": "#010307", "coverage": 0.4388, "role": "background" },
+        { "hex": "#041e38", "coverage": 0.2047, "role": "unassigned" },
+        { "hex": "#093f68", "coverage": 0.1725, "role": "unassigned" },
+        { "hex": "#0f6799", "coverage": 0.1385, "role": "accent" },
+        { "hex": "#fafafa", "coverage": 0.0217, "role": "text" },
+        { "hex": "#2d3c4b", "coverage": 0.0092, "role": "unassigned" },
+        { "hex": "#adb5ba", "coverage": 0.0092, "role": "unassigned" },
+        { "hex": "#6b7d8a", "coverage": 0.0053, "role": "unassigned" }
+      ]
+    },
+    "typography": {
+      "type_scale": {
+        "display": { "size": "clamp(42px, 5.2vw, 76px)", "weight": "700", "line_height": "1.06", "tracking": "-0.04em" },
+        "heading_1": { "size": "clamp(40px, min(5.6vw, 6.2svh), 66px)", "weight": "700", "line_height": "1.064", "tracking": "-0.04em" },
+        "heading_2": { "size": "clamp(36px, 4vw, 57px)", "weight": "700", "line_height": "1.12", "tracking": "-0.038em" },
+        "heading_3": { "size": "clamp(22px, 1.8vw, 28px)", "weight": "500", "line_height": "1.22", "tracking": "-0.02em" },
+        "body": { "size": "18px", "weight": "400", "line_height": "1.55", "tracking": "0em" },
+        "body_small": { "size": "15px", "weight": "400", "line_height": "1.55", "tracking": "0em" },
+        "caption": { "size": "13px", "weight": "400", "line_height": "1.4", "tracking": "0.01em" },
+        "overline": { "size": "12px", "weight": "500", "line_height": "1.3", "tracking": "0.06em" }
+      },
+      "font_families": {
+        "heading": "\"Satoshi\", \"Geist\", system-ui, sans-serif (with Cormorant Garamond 400 Italic for emphasized display words at ~1.32em)",
+        "body": "\"Satoshi\", \"Geist\", system-ui, sans-serif",
+        "mono": "\"Geist Mono\", ui-monospace, monospace"
+      },
+      "font_style_notes": "Tight-tracked geometric grotesk (Satoshi 700/500/400 with full Turkish glyph support) contrasted against editorial Cormorant Garamond 400 italic emphasis inside hero, section, and monumental footer titles."
+    },
+    "spacing": {
+      "base_unit": "4px",
+      "scale": ["4px", "8px", "12px", "16px", "20px", "24px", "32px", "40px", "56px", "80px", "100px", "130px"],
+      "content_density": "spacious",
+      "section_rhythm": "Generous architectural pauses (88px-130px vertical section padding) separating high-impact showcase bands, punctuated by crisp 1px horizontal section hairlines."
+    },
+    "layout": {
+      "grid_system": "12-column Swiss architectural grid bounded by fluid outer margins (--margin: clamp(24px, 3.3333vw, 80px)), with 10 inner content columns (--content-inset: calc(var(--margin) + var(--grid-track))) and full-height subtle 1px vertical column hairlines.",
+      "max_content_width": "100% bounded by fluid 12-column architectural grid",
+      "columns": "12 outer / 10 inner content columns (4 columns below 800px)",
+      "gutter": "24px (16px on mobile)",
+      "breakpoints": "1150px tablet-wide, 800px mobile",
+      "alignment_tendency": "asymmetric"
+    },
+    "shape": {
+      "border_radius": {
+        "small": "0px",
+        "medium": "0px",
+        "large": "0px",
+        "pill": "0px"
+      },
+      "border_usage": "subtle 1px hairlines (#ffffff0b on grid and dividers; rgba(255,255,255,0.19) on interactive frosted glass controls and form inputs)",
+      "divider_style": "1px solid rgba(255,255,255,0.06)"
+    },
+    "elevation": {
+      "shadow_style": "layered atmospheric light glow and subtle glass depth",
+      "levels": {
+        "low": "0 0 0 1px rgba(255, 255, 255, 0.08)",
+        "medium": "0 20px 60px rgba(0, 0, 0, 0.65)",
+        "high": "0 0 28px rgba(23, 193, 254, 0.14), 0 28px 80px rgba(0, 0, 0, 0.78)"
+      },
+      "depth_cues": "ambient cobalt-cyan radial glows, frosted translucent 1px glass rails, full-height vertical gridlines, and 3D studio chrome reflections"
+    },
+    "iconography": {
+      "style": "crisp minimal line glyphs and real brand SVG marks",
+      "stroke_weight": "1.5px",
+      "size_scale": "16px, 20px, 24px inside 52px architectural square frames",
+      "preferred_set": "Local Lucide UI masks + real brand SVGs (Moodle, Claude, Ollama, Apple, Windows, Linux, GitHub)"
+    },
+    "motion": {
+      "easing": "cubic-bezier(0.2, 0.65, 0.3, 1)",
+      "duration_scale": {
+        "micro": "180ms",
+        "normal": "320ms",
+        "macro": "900ms"
+      },
+      "entrance_pattern": "Scroll-choreographed 3D chrome trajectory with blurred vertical line-clip reveal and gentle section entrance",
+      "exit_pattern": "Opacity and subtle scale retreat into obsidian ground",
+      "philosophy": "cinematic-restrained"
+    },
+    "components": {
+      "button_style": "Sharp 0px-radius 40px-46px height buttons: primary luminous cyan-to-cobalt gradient (.button-blue) with upward -2px hover lift and cyan soft bloom; secondary translucent white-tint glass (rgba(255,255,255,0.1)) shifting to deep marine (#126793) on hover.",
+      "input_style": "Sharp 0px-radius dark frosted fields (rgba(255,255,255,0.02)) with 1px rgba(255,255,255,0.19) border and electric cyan focus outline.",
+      "card_style": "Frameless obsidian editorial showcase tiles with sharp edges, crisp high-contrast white uppercase corner badges, and tabular metadata footers.",
+      "navigation_pattern": "3-column sticky header (monogram mark left, centered frosted-glass rectangular nav box with uppercase rolling-letter links, gradient primary CTA right) paired with a fixed left vertical 52x52 square utility rail.",
+      "modal_style": "Sharp obsidian panel with 1px translucent hairline frame and high-contrast typography.",
+      "list_style": "Hairline-separated numbered architectural rows (01, 02, 03) where active index highlights in electric cyan.",
+      "component_notes": "Zero rounded pills or soft SaaS cards; every surface honors strict architectural precision."
+    }
+  },
+  "design_style": {
+    "aesthetic": {
+      "mood": ["architectural", "luminous", "exact", "modern", "composed"],
+      "visual_metaphor": "A precision darkroom studio and Swiss architectural monograph lit by directional cobalt-cyan studio beams and polished chrome",
+      "era_influence": "Contemporary 2026 Paris/Zurich editorial digital craft meets Swiss modernist grid typography",
+      "genre": "Editorial dark architectural showcase for developer & student software",
+      "personality_traits": ["exact", "assured", "understated", "craft-obsessed"],
+      "adjectives": ["monolithic", "sculptural", "high-contrast", "crisp", "uncluttered"]
+    },
+    "visual_language": {
+      "complexity": "moderate",
+      "ornamentation": "subtle accents",
+      "whitespace_usage": "generous negative space framed by subtle 12-column hairline grid",
+      "visual_weight_distribution": "asymmetric editorial balance anchored by large showcase spreads and wide negative margins",
+      "focal_strategy": "single sculptural 3D hero focal point followed by staggered full-window UI showcases",
+      "contrast_level": "high",
+      "texture_usage": "subtle animated monochrome film grain (2.5% opacity) preventing dark-gradient banding"
+    },
+    "composition": {
+      "hierarchy_method": "scale contrast and sans-bold vs italic-serif typographic tension",
+      "balance_type": "asymmetric",
+      "flow_direction": "vertical editorial scroll with alternating left/right 3D + copy choreography and staggered 10-column visual pairs",
+      "grouping_strategy": "1px hairlines, column alignment, and generous vertical section breaks",
+      "negative_space_role": "active structural breathing room allowing cobalt glows and product UI screens to command focus"
+    },
+    "imagery": {
+      "photo_treatment": "Real desktop app screenshots presented crisp and uncropped inside sharp obsidian showcase frames with subtle dark slate mattes",
+      "illustration_style": "Sculptural studio-lit 3D liquid-chrome monogram rendered from Blender GLB",
+      "graphic_elements": "12-column architectural hairline grid, directional cyan-cobalt light masks, crisp northeast arrows",
+      "pattern_usage": "subtle 2.5% animated film grain and horizontal infinite capability marquee",
+      "image_shape": "strict sharp rectangles (0px radius)"
+    },
+    "interaction_feel": {
+      "feedback_style": "crisp electric-cyan accent shifts and tactile 2px button elevation",
+      "hover_behavior": "Smooth 1s cubic-bezier image zoom (1.03x), rolling vertical letter swap on nav/CTA, cyan title illumination, hairline border glow",
+      "transition_personality": "smooth glide",
+      "loading_style": "Instant static SSR HTML with Blender-rendered studio poster transitioning seamlessly into live Three.js WebGL chrome",
+      "microinteraction_density": "restrained"
+    },
+    "brand_voice_in_ui": {
+      "tone": "direct, exact, student-first, zero hype",
+      "formality": "composed-plain",
+      "cta_style": "direct imperative (verb + object)",
+      "empty_state_approach": "clear factual status",
+      "error_tone": "brief, helpful, no jargon"
+    }
+  },
+  "visual_effects": {
+    "overview": {
+      "effect_intensity": "moderate",
+      "performance_tier": "heavy",
+      "fallback_strategy": "Static high-resolution Blender studio render (bilkent-chrome-poster.png) when WebGL is unavailable or prefers-reduced-motion is active; all chapters remain legible in flow order.",
+      "primary_technology": "Three.js (WebGL GLB) + Lenis smooth scroll + CSS masked atmospheric light ramps"
+    },
+    "background_effects": {
+      "type": "gradient-animation",
+      "description": "Directional masked cyan-cobalt architectural light beams (.home-glow left hero beam, .story-light centered radial chrome aura, .expertise-glow right radial spotlight, .footer-glow bottom-left horizon wash) plus subtle animated film grain.",
+      "technology": "CSS linear/radial gradients with mask-composite: intersect and stepped CSS grain transform",
+      "params": {
+        "color_palette": ["#17c1fe", "#0c477f", "#041e38", "#010307"],
+        "speed": "8s stepped grain; static calm atmospheric glows modulated by scroll",
+        "density": "low",
+        "opacity": "0.55-1.0 masked",
+        "blend_mode": "normal"
+      }
+    },
+    "particle_systems": {
+      "enabled": false,
+      "type": "none",
+      "description": "Disabled to preserve razor-sharp architectural restraint matching aerukart.com.",
+      "technology": "none",
+      "params": {
+        "count": "0",
+        "shape": "none",
+        "size_range": "0",
+        "movement_pattern": "none",
+        "color_behavior": "none",
+        "interaction": "none",
+        "spawn_area": "none"
+      }
+    },
+    "3d_elements": {
+      "enabled": true,
+      "type": "hero-model",
+      "description": "Custom Blender-sculpted 3D architectural liquid-chrome 'B' monogram composed of three interlocking beveled metallic planes representing Moodle, STARS, and Bilkent Mail converging into Bilkent Asistan. Orbits smoothly along scroll chapters and supports direct pointer drag & keyboard arrow rotation.",
+      "technology": "Blender procedural GLB export + Three.js WebGLRenderer + GLTFLoader + procedural studio PMREMGenerator",
+      "params": {
+        "renderer": "Three.js WebGLRenderer (antialias, alpha, ACESFilmicToneMapping, dpr capped at 2)",
+        "lighting": "Procedural studio softbox environment (white overhead strip, electric-cyan #17c1fe left key strip, deep cobalt #0c477f right rim strip, dark obsidian surround) plus subtle directional rim light",
+        "camera": "PerspectiveCamera fov 32, z=5.4, scroll-choreographed object translation/rotation",
+        "materials": "Mirror Chrome PBR (metalness 1.0, roughness 0.055) + deep cobalt-anodized precision chamfer groove accents",
+        "geometry": "Custom faceted architectural B monogram exported from Blender (bilkent-chrome.glb)",
+        "post_processing": ["ACESFilmicToneMapping"],
+        "interaction_model": "Scroll-driven 4-stage choreography + grab-and-drag 3D orbit + arrow-key rotation + Enter reset + fine-pointer tilt"
+      }
+    },
+    "shader_effects": {
+      "enabled": false,
+      "type": "none",
+      "description": "Keep WebGL context budget strictly at 1 (the hero 3D chrome canvas) for 60fps desktop/mobile performance and strict taste-skill compliance.",
+      "technology": "none",
+      "params": {
+        "uniforms": "none",
+        "vertex_manipulation": "none",
+        "fragment_output": "none",
+        "noise_type": "none",
+        "distortion": "none"
+      }
+    },
+    "scroll_effects": {
+      "parallax": {
+        "enabled": true,
+        "layers": "3",
+        "depth_range": "subtle atmospheric glow, 3D chrome trajectory, and crisp editorial typography planes",
+        "speed_curve": "smooth damped lerp via Lenis + RAF"
+      },
+      "scroll_triggered_animations": {
+        "enabled": true,
+        "trigger_points": "Hero pinned 460svh progress (0..1) + IntersectionObserver reveals for editorial modules and counters",
+        "animation_type": "clip-reveal, blur-dissolve story chapters, counter-roll",
+        "scrub_behavior": "scrubbed in pinned 3D hero; triggered once on enter for flow sections"
+      },
+      "scroll_morphing": {
+        "enabled": true,
+        "description": "3D chrome monogram transforms continuously in position, yaw, pitch, and scale across four pinned story positions (center-below -> left-column -> right-column -> center-above)."
+      }
+    },
+    "text_effects": {
+      "type": "split-letter-animate",
+      "description": "Vertical rolling split-letter hover effect on header navigation links and primary CTA buttons (matching aerukart.com's staggered character slide), plus smooth line-clip entrance on hero display headline.",
+      "technology": "CSS transform translateY + transition-delay per character span",
+      "params": {
+        "split_strategy": "by-char",
+        "animation_per_unit": "translateY(0 -> -100%) vertical double-track roll",
+        "stagger": "16ms per character",
+        "effect_style": "crisp editorial slot roll"
+      }
+    },
+    "cursor_effects": {
+      "enabled": false,
+      "type": "none",
+      "description": "Native OS cursor preserved (no cursor:none hijacking) with tactile grab/grabbing affordance on the 3D chrome orbit stage.",
+      "params": {
+        "shape": "native",
+        "size": "default",
+        "blend_mode": "normal",
+        "trail": "none",
+        "interaction_zone": "3D orbit canvas uses grab/grabbing cursor"
+      }
+    },
+    "image_effects": {
+      "type": "reveal-clip",
+      "description": "Subtle slow 1.03x hover zoom inside sharp 0px-radius obsidian frames with crisp top-right white category tags.",
+      "technology": "CSS transform scale(1.03) 0.9s cubic-bezier(0.2, 0.65, 0.2, 1)",
+      "params": {
+        "filter_pipeline": "none",
+        "hover_transform": "scale(1.03)",
+        "reveal_animation": "opacity + subtle translateY settle",
+        "distortion_type": "none"
+      }
+    },
+    "glassmorphism_neumorphism": {
+      "enabled": true,
+      "style": "glass",
+      "params": {
+        "blur_radius": "10px",
+        "transparency": "0.025",
+        "border_treatment": "1px solid rgba(255, 255, 255, 0.19)",
+        "shadow_type": "subtle ambient border contrast",
+        "light_source_angle": "239deg top-left cyan-cobalt wash"
+      }
+    },
+    "canvas_drawings": {
+      "enabled": false,
+      "type": "none",
+      "description": "Replaced by real Blender 3D WebGL canvas in the hero.",
+      "technology": "none",
+      "params": {
+        "draw_method": "none",
+        "animation_loop": "none",
+        "color_scheme": "none",
+        "responsiveness": "none",
+        "interaction": "none"
+      }
+    },
+    "svg_animations": {
+      "enabled": false,
+      "type": "none",
+      "description": "Clean geometric SVG marks and crisp hover arrow translate without decorative loop bloat.",
+      "params": {
+        "animation_method": "CSS transform on hover",
+        "path_morphing": "none",
+        "stroke_animation": "none",
+        "filter_effects": "none"
+      }
+    },
+    "composite_notes": "Combines Aeruk's unmistakable visual signature (obsidian #010307 canvas, 12-column #ffffff0b hairline grid, sweeping #17c1fe -> #0c477f -> #000 light beams, 0px sharp architectural glass, Satoshi Bold + Cormorant Garamond Italic display lockups, interactive liquid-chrome 3D sculptural emblem) with Bilkent Asistan's real product screenshots, 32 MCP tools, CLI commands, interactive Live Sync engine, and bilingual TR/EN prerendering."
+  }
+}

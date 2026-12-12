@@ -1,6 +1,5 @@
-// Page behaviour the kit does not cover: the theme toggle, the language switch remembering its choice,
-// download links resolved from the latest GitHub release, copy buttons, and links that pick an
-// install tab. Everything works without it: links fall back to the releases page.
+// Page behaviour: active chapter tracking in the header, OS-detected GitHub release links,
+// language preference persistence, and copy-to-clipboard buttons.
 
 const REPO = "kemalozyon/bilkent-asistan";
 
@@ -18,7 +17,7 @@ function store(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
   } catch {
-    /* private window: the choice lasts this page only */
+    /* private window */
   }
 }
 
@@ -26,7 +25,6 @@ function initLang() {
   document.querySelectorAll<HTMLAnchorElement>("[data-lang-switch]").forEach((a) =>
     a.addEventListener("click", (e) => {
       store("lang", a.dataset.langSwitch!);
-      // keep the visitor's place on the page
       if (location.hash) {
         e.preventDefault();
         location.href = a.getAttribute("href")! + location.hash;
@@ -45,17 +43,7 @@ function detectOs(): { key: AssetKey; label: string } | null {
 
 function initDownloads() {
   const os = detectOs();
-  // the hero's button and the install section's primary button: both name the visitor's system
   const primaries = [...document.querySelectorAll<HTMLAnchorElement>("[data-hero-download]")];
-  primaries.forEach((btn) => {
-    const label = btn.querySelector<HTMLElement>("[data-download-label]");
-    if (!os || !label || label.dataset.os) return;
-    label.dataset.os = os.label;
-    const suffix = document.createElement("span");
-    suffix.className = "os-suffix";
-    suffix.textContent = ` · ${os.label}`;
-    label.appendChild(suffix);
-  });
   document.querySelectorAll<HTMLAnchorElement>(`[data-asset="${os?.key}"]`).forEach((a) => a.classList.add("is-rec"));
 
   const controller = new AbortController();
@@ -79,7 +67,7 @@ function initDownloads() {
       if (os && urls[os.key]) primaries.forEach((btn) => (btn.href = urls[os.key]!));
     })
     .catch(() => {
-      /* offline or rate-limited: links stay on the releases page */
+      /* offline or unpublished: fallback remains clean releases link */
     })
     .finally(() => window.clearTimeout(timer));
 }
@@ -94,63 +82,59 @@ function initCopy() {
         b.textContent = lang === "en" ? "Copied" : "Kopyalandı";
         window.setTimeout(() => (b.textContent = idle), 1400);
       } catch {
-        /* clipboard refused: the command stays selectable */
+        /* clipboard refused */
       }
     });
   });
 }
 
-/** the install tabs: arrow keys move between them, the chosen one shows its panel */
-function initTabs() {
-  document.querySelectorAll<HTMLElement>('[role="tablist"]').forEach((list) => {
-    const tabs = [...list.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    const select = (tab: HTMLButtonElement, focus = false) => {
-      tabs.forEach((t) => {
-        const on = t === tab;
-        t.setAttribute("aria-selected", String(on));
-        t.tabIndex = on ? 0 : -1;
-        const panel = document.getElementById(t.getAttribute("aria-controls") || "");
-        if (panel) panel.hidden = !on;
-      });
-      if (focus) tab.focus();
-    };
-    tabs.forEach((t, i) => {
-      t.addEventListener("click", () => select(t));
-      t.addEventListener("keydown", (e) => {
-        const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-        if (!d) return;
-        e.preventDefault();
-        select(tabs[(i + d + tabs.length) % tabs.length], true);
-      });
-    });
-  });
-}
+function initActiveNav() {
+  const header = document.querySelector<HTMLElement>(".site-header");
+  const hero = document.getElementById("top");
+  const links = [...document.querySelectorAll<HTMLAnchorElement>("[data-nav-link]")];
+  const targets = links
+    .map((link) => {
+      const id = link.dataset.navLink?.slice(1) ?? "";
+      const el = id ? document.getElementById(id) : null;
+      return el ? { link, el } : null;
+    })
+    .filter((x): x is { link: HTMLAnchorElement; el: HTMLElement } => Boolean(x));
 
-/** a link that opens an install tab (the hero's "Add to Claude") selects it on the way */
-function initTabLinks() {
-  document.querySelectorAll<HTMLAnchorElement>("[data-select-tab]").forEach((a) =>
-    a.addEventListener("click", () => document.getElementById(a.dataset.selectTab!)?.click()),
-  );
-}
-
-/** the bar turns into a solid, blurred strip once the page has left the hero's first frame */
-function initBar() {
-  const bar = document.querySelector<HTMLElement>(".bar");
-  if (!bar) return;
-  let on = false;
+  let activeHref = "";
+  let scrolled = false;
   const check = () => {
-    const next = window.scrollY > 24;
-    if (next !== on) bar.classList.toggle("bar--solid", (on = next));
+    const y = window.scrollY;
+    const heroEnd = hero ? hero.offsetTop + hero.offsetHeight - 120 : 600;
+    const nextScrolled = y > heroEnd;
+    if (header && nextScrolled !== scrolled) {
+      scrolled = nextScrolled;
+      header.classList.toggle("is-scrolled", scrolled);
+    }
+
+    const probe = y + window.innerHeight * 0.35;
+    let cur = "";
+    for (const t of targets) {
+      const top = t.el.getBoundingClientRect().top + y;
+      if (probe >= top) cur = t.link.dataset.navLink ?? "";
+    }
+    if (cur !== activeHref) {
+      activeHref = cur;
+      links.forEach((l) => {
+        const on = l.dataset.navLink === cur;
+        if (on) l.setAttribute("aria-current", "page");
+        else l.removeAttribute("aria-current");
+      });
+    }
   };
+
   check();
   window.addEventListener("scroll", check, { passive: true });
+  window.addEventListener("resize", check, { passive: true });
 }
 
 export function initPage() {
-  initBar();
-  initTabs();
+  initActiveNav();
   initLang();
   initDownloads();
   initCopy();
-  initTabLinks();
 }

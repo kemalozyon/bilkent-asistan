@@ -2,50 +2,46 @@ import { COPY } from "./i18n/translations";
 import type { Lang } from "./i18n/translations";
 import { SiteBar } from "./components/SiteBar";
 import { Hero } from "./components/Hero";
-import { Tidy } from "./components/Tidy";
-import { Academic, Changes, Notify } from "./components/Features";
-import { Claude } from "./components/Claude";
+import { DailyFeatures } from "./components/Features";
+import { ApproachSync, Architecture } from "./components/Story";
+import { Interfaces } from "./components/Claude";
 import { Privacy } from "./components/Privacy";
-import { Install, Students } from "./components/Install";
-import { Close, Faq } from "./components/Close";
+import { Install } from "./components/Install";
+import { Contact } from "./components/Contact";
+import { Close } from "./components/Close";
 
 /*
-  v4 (scrollcraft/builds/bilkent-asistan/BRIEF.md, "v4: the product page").
-  Reference: Tirus (Awwwards Site of the Day, November 2026), the closest product to ours: a personal
-  tool that turns scattered input into one sorted list and keeps the data on the device.
-  grammar: editorial product page. A floating pill nav with a facts ribbon, a centred hero over the
-  product on a framed photograph, then one idea per screen, flow only (no pins, no scrubs).
-     1 hero       entrance once + two-plane parallax inside the frame
-     2 tidy       the signature move: "Sort it" (src/client/tidy.ts)
-     3 changes    split, real screen on a photograph
-     4 notify     split flipped, notifications on a photograph
-     5 academic   bento of four real screens
-     6 claude     split, numbers count up, the approval prompt
-     7 privacy    claim + checked facts
-     8 students   full-frame photograph
-     9 install    two plans
-    10 faq        accordion
-    11 close      promise + button, footer, the name set large
-  Rendered to static HTML at build time (scripts/prerender.mjs); React never runs in the browser.
+  v6 (site/scrollcraft/builds/bilkent-asistan/BRIEF.md & design-dna.json):
+  Aeruk Architectural Obsidian + Blender 3D Chrome Monograph.
+  12-column obsidian hairline grid (#000 / #010307, --line rgba(255,255,255,.048)),
+  sweeping electric cyan (#17c1fe) to deep cobalt (#0c477f) light washes, strict 0px geometry,
+  Satoshi Bold + Cormorant Garamond Italic display contrast, and interactive Blender 3D chrome B.
+  Prerendered to static HTML per language at build time (scripts/prerender.mjs).
 */
 export function App({ lang }: { lang: Lang }) {
   const c = COPY[lang];
   return (
-    <>
+    <div className="site-shell">
+      <div className="site-grid" aria-hidden="true">
+        {Array.from({ length: 13 }).map((_, i) => (
+          <i key={i} />
+        ))}
+      </div>
+
       <SiteBar copy={c.nav} skip={c.skip} lang={lang} />
+
       <main id="main">
         <Hero copy={c.hero} />
-        <Tidy copy={c.tidy} />
-        <Changes copy={c.changes} />
-        <Notify copy={c.notify} />
-        <Academic copy={c.academic} />
-        <Claude copy={c.claude} />
+        <DailyFeatures copy={c.showcase} />
+        <Architecture copy={c.architecture} />
+        <ApproachSync copy={c.approach} />
+        <Interfaces copy={c.interfaces} />
         <Privacy copy={c.privacy} />
-        <Students copy={c.students} />
-        <Install copy={c.install} />
-        <Faq copy={c.faq} />
+        <Install copy={c.install} faq={c.faq} />
+        <Contact copy={c.contact} lang={lang} />
       </main>
+
       <Close copy={c.close} lang={lang} />
-    </>
+    </div>
   );
 }

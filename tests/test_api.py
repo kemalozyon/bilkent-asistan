@@ -146,8 +146,10 @@ def test_setup_install_endpoints(ctx):
     c = _client(ctx, setup=setup)
     assert c.post("/setup/mcp-install", json={"client": "claude-code"}, headers=_h()).json() == {
         "ok": True, "message": "eklendi"}
+    assert c.post("/setup/mcp-install", json={"client": "antigravity"}, headers=_h()).json() == {
+        "ok": True, "message": "eklendi"}
     assert c.post("/setup/mcp-install", json={"client": "kötü"}, headers=_h()).status_code == 400
-    assert calls == ["claude-code"]
+    assert calls == ["claude-code", "antigravity"]
     assert c.post("/setup/schedule-install", headers=_h()).json()["ok"] is False
 
 
@@ -155,3 +157,28 @@ def test_install_endpoints_absent_without_handlers(ctx):
     setup = Setup(moodle=None, mail=None, stars=None, status=lambda: {})
     c = _client(ctx, setup=setup)
     assert c.post("/setup/mcp-install", json={}, headers=_h()).status_code == 404
+
+
+def test_real_setup_antigravity_mcp_install_and_status(tmp_path, monkeypatch):
+    from bilkent_asistan.config import load_settings
+    from bilkent_asistan.interfaces.api import real_setup
+    from bilkent_asistan.services import mcp_clients
+
+    claude_cfg = tmp_path / "Claude" / "claude_desktop_config.json"
+    agy_cfg = tmp_path / ".gemini" / "config" / "mcp_config.json"
+    monkeypatch.setattr(mcp_clients, "claude_desktop_config_path", lambda platform=None: claude_cfg)
+    monkeypatch.setattr(mcp_clients, "antigravity_config_path", lambda: agy_cfg)
+    monkeypatch.setattr(mcp_clients, "bilkent_executable", lambda: "/opt/venv/bin/bilkent")
+
+    setup = real_setup(load_settings())
+    st0 = setup.status()
+    assert st0["mcp_installed"] is False
+    assert st0["claude_desktop_installed"] is False
+    assert st0["antigravity_installed"] is False
+
+    ok, msg = setup.mcp_install("antigravity")
+    assert ok is True and "Antigravity" in msg
+    st1 = setup.status()
+    assert st1["mcp_installed"] is True
+    assert st1["claude_desktop_installed"] is False
+    assert st1["antigravity_installed"] is True

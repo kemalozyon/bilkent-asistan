@@ -225,7 +225,8 @@ def project_gpa_tool(ctx: ToolContext, args: ProjectGpaArgs) -> dict[str, Any]:
 
 MAIL_NOTE = ("mail_items: hoca maillerinden (AIRS/CLSMAIL) kuralla çıkarılan görev (kind=task), son tarih "
              "değişikliği (deadline_change), sınav bilgisi (exam_info) ve iptaller (cancellation); tarih göreli "
-             "ifadeyse ders programından çözüldü (resolved_from). Moodle kaydıyla eşleşen mail linked_item_id taşır: "
+             "ifadeyse ders programından çözüldü (resolved_from); mailde saat varsa due_time (yerel HH:MM, 'noon' 12:00, "
+             "'midnight' 23:59). Moodle kaydıyla eşleşen mail linked_item_id taşır: "
              "tarih aynıysa mail ayrıca listelenmez, Moodle kaydında mail_confirms vardır; farklıysa conflict: true "
              "(iki tarih de: date_from ve moodle_due_local; Moodle kaydında mail_conflicts). Daha yeni mailin "
              "geçersiz kıldığı kayıtlar gizlidir (hidden_mail_items; include_hidden ile superseded_by). "

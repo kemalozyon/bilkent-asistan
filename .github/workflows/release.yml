@@ -56,8 +56,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, bundles: "dmg" }          # Apple Silicon
-          - { os: macos-13, bundles: "dmg" }          # Intel
+          - { os: macos-15, bundles: "dmg" }          # Apple Silicon
+          - { os: macos-15-intel, bundles: "dmg" }    # Intel
           - { os: windows-latest, bundles: "msi,nsis" }
           - { os: ubuntu-22.04, bundles: "appimage,deb" }
     runs-on: ${{ matrix.os }}

@@ -8,6 +8,8 @@ export interface SetupStatus {
   mail: boolean;
   stars_session: boolean;
   mcp_installed?: boolean;
+  claude_desktop_installed?: boolean;
+  antigravity_installed?: boolean;
   schedule_installed?: boolean | null;
   claude_code_available?: boolean;
 }
@@ -109,6 +111,8 @@ export function SetupView({ api, status, statusError, refresh, sync, syncedBefor
   const cred = (path: string) => (username: string, password: string) => post(path, { username, password })();
   const s = status;
   const synced = sync.lastOk ?? syncedBefore;
+  const claudeDone = s?.claude_desktop_installed ?? s?.mcp_installed;
+  const agyDone = !!s?.antigravity_installed;
   const firstOpen = [!s?.moodle, false, false, !synced, !s?.mcp_installed, !s?.schedule_installed].indexOf(true) + 1;
 
   return (
@@ -141,10 +145,12 @@ export function SetupView({ api, status, statusError, refresh, sync, syncedBefor
           </div>
           <SyncProgress sync={sync} />
         </Step>
-        <Step n={5} title="Claude'a bağla" optional done={!!s?.mcp_installed} current={firstOpen === 5}>
-          <p className="muted small">Claude'a "Bu hafta ne var?" diye sorabilmen için. Claude'un gördüğü veri (notlar, mailler, syllabus) Claude'un modeline gider.</p>
-          <ActionButton label={s?.mcp_installed ? "Claude Desktop'ta kayıtlı · yeniden yaz" : "Claude Desktop'a ekle"} busyLabel="Ekleniyor…"
+        <Step n={5} title="Claude / Antigravity'ye bağla" optional done={!!s?.mcp_installed} current={firstOpen === 5}>
+          <p className="muted small">Asistanına "Bu hafta ne var?" diye sorabilmen için. İstemcinin gördüğü veri (notlar, mailler, syllabus) seçili modele gider.</p>
+          <ActionButton label={claudeDone ? "Claude Desktop'ta kayıtlı · yeniden yaz" : "Claude Desktop'a ekle"} busyLabel="Ekleniyor…"
                         run={post("/setup/mcp-install", { client: "claude-desktop" })} primary={!s?.mcp_installed} />
+          <ActionButton label={agyDone ? "Antigravity'de kayıtlı · yeniden yaz" : "Antigravity'ye ekle"} busyLabel="Ekleniyor…"
+                        run={post("/setup/mcp-install", { client: "antigravity" })} />
           {s?.claude_code_available && (
             <ActionButton label="Claude Code'a da ekle" busyLabel="Ekleniyor…" run={post("/setup/mcp-install", { client: "claude-code" })} />
           )}

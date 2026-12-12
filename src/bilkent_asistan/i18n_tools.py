@@ -17,7 +17,7 @@ TOOL_EN: dict[str, str] = {
         "unknown). mail_items: tasks (kind=task, e.g. 'bring your laptop to the next class'), deadline changes "
         "(deadline_change), exam info (exam_info) and class/lab cancellations (kind=cancellation) extracted from "
         "instructor mails (AIRS/CLSMAIL), source=mail; relative dates are resolved from the timetable "
-        "(resolved_from). A mail linked to a Moodle item carries linked_item_id; a mail confirming the Moodle date "
+        "(resolved_from); a time in the mail is due_time (local HH:MM, noon 12:00, midnight 23:59). A mail linked to a Moodle item carries linked_item_id; a mail confirming the Moodle date "
         "is merged into it (mail_confirms), a different date is conflict: true; superseded mails are hidden "
         "(hidden_mail_items; include_hidden returns them)."),
     "list_course_updates": ("Lists files, folders, links, assignments, quizzes and announcements added to courses in "

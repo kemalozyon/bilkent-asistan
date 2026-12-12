@@ -27,6 +27,35 @@ def local(y, m, d, h=12):
 
 # -- çıkarma (gerçek maillerden) ---------------------------------------------------------------------
 
+def test_upload_by_noon_task_with_time_and_old_date_ignored():
+    # 4 Aralık HCIV 101 mailinin yapısı (metin değiştirildi): yeni tarih "by noon on 11th", eski tarih "initially 9th".
+    body = ("Please upload your video scripts on Moodle (see \"Scripts\" under \"General\") by noon on 11th of "
+            "December Friday at the latest.\n- Late submissions lose one point per day. (I extended the deadline by "
+            "two more days, which was initially the 9th of December)")
+    tasks = M.extract("[AIRS: ALLCLSMAIL] Scripts", body, local(2026, 12, 4, 11), [])
+    assert [(t.kind, t.date_from, t.due_time) for t in tasks] == [("task", date(2026, 12, 11), "12:00")]
+
+
+def test_passive_submitted_by_midnight():
+    [t] = M.extract("[AIRS: CLSMAIL] Transcripts", "Your transcripts should be submitted to moodle by 13 December, "
+                    "Midnight.", local(2026, 12, 5, 18), [])
+    assert (t.kind, t.date_from, t.due_time) == ("task", date(2026, 12, 13), "23:59")
+
+
+def test_old_date_scrub_keeps_new_date_in_same_sentence():
+    [t] = M.extract("x", "The essay that was due Friday 4 December is now due 9 December at 5 pm.",
+                    local(2026, 12, 1), [])
+    assert (t.date_from, t.due_time) == (date(2026, 12, 9), "17:00")
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("by noon", "12:00"), ("till midnight", "23:59"), ("until 11.59 pm", "23:59"), ("saat 17:00", "17:00"),
+    ("5 am", "05:00"), ("13.11.2026", None), ("no time here", None),
+])
+def test_due_time(text, expected):
+    assert M.due_time(text) == expected
+
+
 def test_no_labs_next_week_explicit_range_wins_over_subject():
     got = M.extract("[AIRS: ALLCLSMAIL] CTIS365 - No Lab Sessions Next Week",
                     "Dear Students,\n\nThere will be no labs next week(15.11-20.11)\n\nGood luck on your LQ2 :)",

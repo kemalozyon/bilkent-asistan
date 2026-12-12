@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- scroll-craft build "bilkent-asistan" v4, the product page (site/scrollcraft/builds/bilkent-asistan/BRIEF.md).
+<!-- design-dna + scroll-craft + taste-skill v6 build "bilkent-asistan" (site/scrollcraft/builds/bilkent-asistan/BRIEF.md).
      scripts/prerender.mjs fills the __PLACEHOLDERS__ and #root per language at build time. -->
 <html lang="__LANG__">
 <head>
@@ -14,34 +14,54 @@
 <meta property="og:image" content="/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" hreflang="__ALT_LANG__" href="__ALT_HREF__">
-<link rel="icon" href="/favicon.png">
-<meta name="theme-color" content="#f8f6f0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
+<link rel="apple-touch-icon" sizes="256x256" href="/icon.png">
+<meta name="theme-color" content="#010307">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,400&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="/media/bilkent-chrome-poster.png">
 <link rel="preload" as="image" href="/media/ui-today.jpg">
-<!-- the engine's design floor, then the page's tokens (src/styles.css, bundled after it) -->
 <link rel="stylesheet" href="/scrollcraft/scrollcraft.css">
 <style>
-  /* v4 palette, measured from the reference (design-dna, Tirus): a warm paper ground and a near-black
-     ink; the one accent is the app's own green, the colour of its "B" mark and its primary buttons. */
+  /* v6 Design DNA extracted from aerukart.com (site/scrollcraft/builds/bilkent-asistan/design-dna.json):
+     pure obsidian 12-column architectural grid (#010307 / #000), deep cobalt-to-electric-cyan
+     atmospheric light washes (#0c477f -> #17c1fe), bone-white ink (#f5f5f2), zero border-radius,
+     Satoshi Bold + Cormorant Garamond Italic display contrast, and Blender 3D liquid-chrome B. */
   :root {
-    --sc-canvas:     #f8f6f0;
-    --sc-surface:    #ffffff;
-    --sc-ink:        #11100e;
-    --sc-ink-soft:   #5f5953;
-    --sc-accent:     #2f6b47;
-    --sc-accent-ink: #ffffff;
-    --sc-font-display: "Geist", system-ui, sans-serif;
-    --sc-font-text:    "Geist", system-ui, sans-serif;
-    --sc-font-mono:    "Geist Mono", ui-monospace, monospace;
+    --bg: #000000;
+    --bg-void: #010307;
+    --surface: #080d14;
+    --white: #f5f5f2;
+    --muted: #afb1b6;
+    --blue: #0c477f;
+    --cyan: #17c1fe;
+    --glow-ramp: var(--cyan) 0%, var(--blue) 50%, #000000 100%;
+    --line: rgba(255, 255, 255, 0.048);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --glass-bg: rgba(255, 255, 255, 0.024);
+    --glass-border: rgba(255, 255, 255, 0.19);
+    --sans: "Satoshi", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --serif: "Cormorant Garamond", Georgia, serif;
+    --mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+    --sc-canvas: #010307;
+    --sc-surface: #080d14;
+    --sc-ink: #f5f5f2;
+    --sc-ink-soft: #afb1b6;
+    --sc-accent: #17c1fe;
+    --sc-accent-ink: #010307;
+    --sc-font-display: var(--sans);
+    --sc-font-text: var(--sans);
+    --sc-font-mono: var(--mono);
   }
 </style>
 <script>
-  // a language the visitor chose before, before the first paint
   try { if (localStorage.getItem("lang") === "en" && location.pathname === "/") location.replace("/en/" + location.hash); } catch (e) {}
 </script>
-<!-- deferred: defined before the module below runs; src/main.ts mounts it once the page is in place -->
 <script defer src="/scrollcraft/scrollcraft.js"></script>
 <script type="module" src="/src/main.ts"></script>
 </head>

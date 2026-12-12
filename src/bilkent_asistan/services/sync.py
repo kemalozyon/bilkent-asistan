@@ -244,9 +244,14 @@ def _sync_mail(settings: Settings, store: Store, secrets: SecretStore, out: Sync
 def draft_pusher(settings: Settings, store: Store, secrets: SecretStore, *, imap_factory: ImapFactory | None = None,
                  clock: Clock = utc_now) -> Callable[[int], dict[str, str]] | None:
     """`[mail] server_drafts = true` ve IMAP şifresi varsa taslağı Drafts klasörüne yazan çağrı; yoksa None."""
+    from keyring.errors import KeyringError
+
     if not settings.mail.server_drafts or not settings.mail.address:
         return None
-    password = secrets.get(IMAP_PASSWORD)
+    try:
+        password = secrets.get(IMAP_PASSWORD)
+    except KeyringError:
+        return None
     if not password:
         return None
     address = settings.mail.address

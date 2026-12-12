@@ -1,30 +1,82 @@
 import type { Lang, SiteCopy } from "../i18n/translations";
-import { Down, Mark, REPO_URL } from "./bits";
+import { BrandMark, Down, Ic, RELEASES_URL, REPO_URL, RollText } from "./bits";
 
-/** A floating pill: the mark, four anchors, the language and the one download button. Under it a slim
- *  ribbon that runs the product's plain facts on a loop (stops under reduced motion). */
+/** 3-column sticky architectural header (brand left, frosted-glass nav centered, cyan-cobalt CTA right)
+ *  plus Aeruk-style fixed left vertical 52x52 square glass utility rail cleanly positioned in column 1. */
 export function SiteBar({ copy, skip, lang }: { copy: SiteCopy["nav"]; skip: string; lang: Lang }) {
-  const run = [...copy.ribbon, ...copy.ribbon];
+  const altHref = lang === "tr" ? "/en/" : "/";
+  const altLang = lang === "tr" ? "en" : "tr";
+
   return (
-    <header className="bar">
-      <a className="bar__skip" href="#main">{skip}</a>
-      <div className="bar__pill">
-        <a className="bar__brand" href="#top"><Mark />Bilkent Asistan</a>
-        <nav className="bar__links" aria-label={lang === "tr" ? "Sayfa" : "Page"}>
-          {copy.links.map(([label, href]) => <a key={href} href={href}>{label}</a>)}
-          <span className="bar__sep" aria-hidden="true" />
-          <a href={REPO_URL}>GitHub</a>
+    <>
+      <a className="skip-link" href="#main">
+        {skip}
+      </a>
+
+      <header className="site-header">
+        <a className="brand" href="#top" aria-label="Bilkent Asistan">
+          <BrandMark size={30} />
+        </a>
+
+        <button
+          type="button"
+          className="menu-toggle"
+          data-menu-toggle
+          aria-expanded="false"
+          aria-controls="main-navigation"
+          aria-label={copy.menuOpen}
+        >
+          <svg className="menu-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" />
+            <rect x="14" y="3" width="7" height="7" />
+            <rect x="3" y="14" width="7" height="7" />
+            <rect x="14" y="14" width="7" height="7" />
+          </svg>
+        </button>
+
+        <nav id="main-navigation" className="main-nav" aria-label={lang === "tr" ? "Ana gezinme" : "Main navigation"}>
+          {copy.links.map(([label, href]) => (
+            <a key={href} href={href} data-nav-link={href}>
+              <RollText text={label} />
+            </a>
+          ))}
+
+          <div className="menu-socials">
+            <a href={REPO_URL} target="_blank" rel="noreferrer" aria-label={copy.railGithub}>
+              <Ic name="github" size={20} className="ic--invert" />
+            </a>
+            <a href={RELEASES_URL} target="_blank" rel="noreferrer" aria-label={copy.railDownload}>
+              <Down />
+            </a>
+            <a href={altHref} hrefLang={altLang} aria-label={copy.langSwitchAria} data-lang-switch={altLang}>
+              <span>{copy.langSwitch}</span>
+            </a>
+          </div>
         </nav>
-        <div className="bar__end">
-          <a className="bar__lang" href={lang === "tr" ? "/en/" : "/"} hrefLang={lang === "tr" ? "en" : "tr"} aria-label={copy.langSwitchAria} data-lang-switch={lang === "tr" ? "en" : "tr"}>{copy.langSwitch}</a>
-          <a className="btn btn--ink btn--sm" href="#kurulum"><Down />{copy.download}</a>
-        </div>
-      </div>
-      <div className="bar__ribbon" aria-hidden="true">
-        <div className="bar__run">
-          {run.map((t, i) => <span key={i}>{t}<Mark size={14} /></span>)}
-        </div>
-      </div>
-    </header>
+
+        <a className="button button-blue header-cta" href="#kurulum">
+          <RollText text={copy.download} />
+        </a>
+      </header>
+
+      <aside className="social-rail" aria-label={lang === "tr" ? "Hızlı bağlantılar" : "Quick links"}>
+        <a href={REPO_URL} target="_blank" rel="noreferrer" aria-label={copy.railGithub} title="GitHub">
+          <Ic name="github" size={20} className="ic--invert" />
+        </a>
+        <a href={RELEASES_URL} target="_blank" rel="noreferrer" aria-label={copy.railDownload} title={copy.railDownload}>
+          <Down />
+        </a>
+        <a
+          className="language-switch"
+          href={altHref}
+          hrefLang={altLang}
+          aria-label={copy.langSwitchAria}
+          title={copy.langSwitchAria}
+          data-lang-switch={altLang}
+        >
+          <span>{copy.langSwitch}</span>
+        </a>
+      </aside>
+    </>
   );
 }

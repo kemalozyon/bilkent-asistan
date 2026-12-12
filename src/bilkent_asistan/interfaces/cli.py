@@ -407,11 +407,14 @@ def init() -> None:
     typer.echo("\n4/6 İlk sync")
     _run_step(["sync"])
 
-    typer.echo("\n5/6 Claude'a kayıt (MCP)")
+    typer.echo("\n5/6 MCP istemcilerine kayıt (Claude / Antigravity)")
     if typer.confirm("  Claude Desktop'a eklensin mi?", default=True):
         _run_step(["mcp", "install", "--client", "claude-desktop"])
     if shutil.which("claude") and typer.confirm("  Claude Code'a da eklensin mi?", default=False):
         _run_step(["mcp", "install", "--client", "claude-code"])
+    if (shutil.which("agy") or shutil.which("antigravity")) and typer.confirm(
+            "  Antigravity'ye de eklensin mi?", default=True):
+        _run_step(["mcp", "install", "--client", "antigravity"])
 
     typer.echo("\n6/6 Arka plan sync'i ve sabah özeti")
     if schedule_backend() is not None and typer.confirm(
@@ -419,7 +422,7 @@ def init() -> None:
             "özeti kurulsun mu?", default=True):
         _run_step(["schedule", "install"])
 
-    typer.echo(f"\n{OK} Kurulum bitti. Claude'a \"Bu hafta ne var?\" diye sorabilir ya da "
+    typer.echo(f"\n{OK} Kurulum bitti. Claude ya da Antigravity'ye \"Bu hafta ne var?\" diye sorabilir ya da "
                "`bilkent week`, `bilkent brief` çalıştırabilirsin. Neler yapılabildiği: `bilkent features`.")
 
 
@@ -2141,7 +2144,7 @@ def api(
         serve(settings, make_ctx, port=port, watch_parent=watch_parent)
 
 
-MCP_CLIENTS = ("claude-desktop", "claude-code")
+MCP_CLIENTS = ("claude-desktop", "claude-code", "antigravity")
 
 
 def _complete_mcp_client(incomplete: str) -> list[str]:
@@ -2156,20 +2159,28 @@ def _mcp_entry_or_exit() -> mcp_clients.ServerEntry:
         raise typer.Exit(1) from None
 
 
-def _mcp_install_desktop(entry: mcp_clients.ServerEntry, yes: bool) -> None:
-    path = mcp_clients.claude_desktop_config_path()
+def _mcp_install_json_client(
+    entry: mcp_clients.ServerEntry,
+    yes: bool,
+    *,
+    path: Path,
+    label: str,
+    locative: str,
+    restart_hint: str,
+    privacy_note: str,
+) -> None:
     try:
         plan = mcp_clients.plan_desktop_install(path, entry)
     except (ValueError, json.JSONDecodeError) as exc:
         typer.echo(f"{FAIL} {path} okunamadı ({exc}); dosyaya dokunulmadı.")
         raise typer.Exit(1) from None
     if plan.existing_name:
-        typer.echo(f"{WARN} Bu sunucu Claude Desktop'ta zaten '{plan.existing_name}' adıyla kayıtlı; "
+        typer.echo(f"{WARN} Bu sunucu {locative} zaten '{plan.existing_name}' adıyla kayıtlı; "
                    f"'{mcp_clients.SERVER_NAME}' eklenirse tool'lar iki kez görünür.")
     if not plan.changed:
-        typer.echo(f"{OK} Claude Desktop: zaten kayıtlı ({path}).")
+        typer.echo(f"{OK} {label}: zaten kayıtlı ({path}).")
         return
-    typer.echo(f"Claude Desktop ayarı: {path}")
+    typer.echo(f"{label} ayarı: {path}")
     typer.echo(f"  mcpServers.{mcp_clients.SERVER_NAME} = "
                + json.dumps(entry.as_json(), ensure_ascii=False))
     typer.echo("  Diğer ayarlar ve sunucular olduğu gibi kalır; eski dosya .bak olarak saklanır.")
@@ -2177,8 +2188,32 @@ def _mcp_install_desktop(entry: mcp_clients.ServerEntry, yes: bool) -> None:
         typer.echo("Değişiklik yapılmadı.")
         return
     mcp_clients.apply_desktop(plan)
-    typer.echo(f"{OK} Kaydedildi. Claude Desktop'ı tamamen kapatıp yeniden aç.")
-    typer.echo("  Not: Claude'un gördüğü veri (notlar, mailler, syllabus) Claude'un modeline gider.")
+    typer.echo(f"{OK} Kaydedildi. {restart_hint}")
+    typer.echo(f"  Not: {privacy_note}")
+
+
+def _mcp_install_desktop(entry: mcp_clients.ServerEntry, yes: bool) -> None:
+    _mcp_install_json_client(
+        entry,
+        yes,
+        path=mcp_clients.claude_desktop_config_path(),
+        label="Claude Desktop",
+        locative="Claude Desktop'ta",
+        restart_hint="Claude Desktop'ı tamamen kapatıp yeniden aç.",
+        privacy_note="Claude'un gördüğü veri (notlar, mailler, syllabus) Claude'un modeline gider.",
+    )
+
+
+def _mcp_install_antigravity(entry: mcp_clients.ServerEntry, yes: bool) -> None:
+    _mcp_install_json_client(
+        entry,
+        yes,
+        path=mcp_clients.antigravity_config_path(),
+        label="Antigravity",
+        locative="Antigravity'de",
+        restart_hint="Antigravity'de yeni konuşma başlat ya da MCP sunucularını yenile.",
+        privacy_note="Antigravity'nin gördüğü veri (notlar, mailler, syllabus) seçili modele gider.",
+    )
 
 
 def _mcp_install_code(entry: mcp_clients.ServerEntry, yes: bool) -> None:
@@ -2199,32 +2234,49 @@ def _mcp_install_code(entry: mcp_clients.ServerEntry, yes: bool) -> None:
 
 @mcp_app.command("install")
 def mcp_install(
-    client: str = typer.Option("claude-desktop", "--client", help="claude-desktop ya da claude-code.",
+    client: str = typer.Option("claude-desktop", "--client",
+                               help="claude-desktop, claude-code ya da antigravity.",
                                autocompletion=_complete_mcp_client),
     yes: bool = typer.Option(False, "--yes", "-y", help="Onay sormadan yaz."),
 ) -> None:
-    """MCP sunucusunu Claude Desktop'a (ya da Claude Code'a) kaydeder; ayar dosyasına yalnızca bu kaydı yazar."""
+    """MCP sunucusunu Claude Desktop, Claude Code ya da Antigravity'ye kaydeder; ayar dosyasına yalnızca bu kaydı yazar."""
     if client not in MCP_CLIENTS:
         typer.echo(f"{FAIL} Bilinmeyen istemci: {client} ({', '.join(MCP_CLIENTS)}).")
         raise typer.Exit(2)
     entry = _mcp_entry_or_exit()
     if client == "claude-desktop":
         _mcp_install_desktop(entry, yes)
+    elif client == "antigravity":
+        _mcp_install_antigravity(entry, yes)
     else:
         _mcp_install_code(entry, yes)
 
 
-@mcp_app.command("uninstall")
-def mcp_uninstall() -> None:
-    """Claude Desktop ayarından bilkent-asistan kaydını siler (diğer sunuculara dokunmaz)."""
-    path = mcp_clients.claude_desktop_config_path()
+def _mcp_remove_json_client(path: Path, label: str, locative: str) -> None:
     try:
         removed = mcp_clients.remove_desktop(path)
     except (ValueError, json.JSONDecodeError) as exc:
         typer.echo(f"{FAIL} {path} okunamadı ({exc}); dosyaya dokunulmadı.")
         raise typer.Exit(1) from None
-    typer.echo(f"{OK} Claude Desktop kaydı silindi." if removed else "Claude Desktop'ta kayıt yoktu.")
-    typer.echo("  Claude Code için: claude mcp remove bilkent-asistan")
+    typer.echo(f"{OK} {label} kaydı silindi." if removed else f"{locative} kayıt yoktu.")
+
+
+@mcp_app.command("uninstall")
+def mcp_uninstall(
+    client: str | None = typer.Option(None, "--client",
+                                      help="claude-desktop, antigravity ya da claude-code (verilmezse ikisinden de siler).",
+                                      autocompletion=_complete_mcp_client),
+) -> None:
+    """Claude Desktop ve/veya Antigravity ayarından bilkent-asistan kaydını siler (diğer sunuculara dokunmaz)."""
+    if client is not None and client not in MCP_CLIENTS:
+        typer.echo(f"{FAIL} Bilinmeyen istemci: {client} ({', '.join(MCP_CLIENTS)}).")
+        raise typer.Exit(2)
+    if client in (None, "claude-desktop"):
+        _mcp_remove_json_client(mcp_clients.claude_desktop_config_path(), "Claude Desktop", "Claude Desktop'ta")
+    if client in (None, "antigravity"):
+        _mcp_remove_json_client(mcp_clients.antigravity_config_path(), "Antigravity", "Antigravity'de")
+    if client in (None, "claude-code"):
+        typer.echo("  Claude Code için: claude mcp remove bilkent-asistan")
 
 
 @app.command()
@@ -2284,8 +2336,13 @@ def ask(question: str = typer.Argument(..., help="Soru, ör. \"Bu hafta ne var?\
 
 def _live_moodle(settings: Settings, store: Store, stack: contextlib.ExitStack,
                  **limits: Any) -> LiveMoodle | None:
-    """Kural 2a: refresh_person için dar canlı yol. Token yoksa None (tool depodakini söyler)."""
-    token = _secret_store().get(MOODLE_TOKEN)
+    """Kural 2a: refresh_person için dar canlı yol. Token yoksa ya da keychain kilitliyse None."""
+    from keyring.errors import KeyringError
+
+    try:
+        token = _secret_store().get(MOODLE_TOKEN)
+    except KeyringError:
+        return None
     if not token:
         return None
     http = stack.enter_context(_http_client())

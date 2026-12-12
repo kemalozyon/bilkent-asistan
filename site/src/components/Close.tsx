@@ -1,60 +1,62 @@
 import type { Lang, SiteCopy } from "../i18n/translations";
-import { Down, ISSUES_URL, Mark, RELEASES_URL, REPO_URL } from "./bits";
+import { ArrowNE, Down, Ic, ISSUES_URL, RELEASES_URL, REPO_URL, RollText } from "./bits";
 
 const EXTERNAL: Record<string, string> = { repo: REPO_URL, releases: RELEASES_URL, issues: ISSUES_URL };
 
-/** Questions as a plain accordion, no script. */
-export function Faq({ copy }: { copy: SiteCopy["faq"] }) {
+/** Act 8 (#indir): Monumental editorial obsidian footer modeled on aerukart.com with bottom-left
+ *  cyan-cobalt light wash, giant northeast arrow CTA, colossal italic Cormorant wordmark,
+ *  and clean --content-inset padding so the fixed left utility rail never overlaps footer text. */
+export function Close({ copy, lang }: { copy: SiteCopy["close"]; lang: Lang }) {
+  const altHref = lang === "tr" ? "/en/" : "/";
+  const altLang = lang === "tr" ? "en" : "tr";
+
   return (
-    <section id="sss" className="section faq" aria-labelledby="faq-h">
-      <div className="wrap faq__grid">
-        <h2 id="faq-h" className="display display--lg" data-sc-in>{copy.h2}</h2>
-        <div className="faq__list" data-sc-in data-sc-stagger="60">
-          {copy.items.map((f, i) => (
-            <details key={f.q} open={i === 0}>
-              <summary>{f.q}<span className="faq__plus" aria-hidden="true" /></summary>
-              <p>{f.a}</p>
-            </details>
+    <footer id="indir" className="footer section-pad" aria-labelledby="close-h">
+      <div className="footer-invitation" data-reveal>
+        <div>
+          <h2 id="close-h">
+            {copy.h2Line1}
+            <br />
+            <em>{copy.h2Em}</em>
+          </h2>
+          <p className="footer-description">{copy.line}</p>
+          <div className="footer-actions">
+            <a className="button button-blue" href="#kurulum" data-hero-download>
+              <Down />
+              <span data-download-label>
+                <RollText text={copy.button} />
+              </span>
+            </a>
+            <a className="button" href={REPO_URL} target="_blank" rel="noreferrer">
+              <Ic name="github" size={16} className="ic--invert" />
+              <RollText text={copy.github} />
+            </a>
+          </div>
+        </div>
+        <a className="footer-big-arrow" href="#kurulum" aria-label={copy.button} data-hero-download>
+          <ArrowNE className="footer-arrow-svg" />
+        </a>
+      </div>
+
+      <p className="footer-signature" aria-hidden="true">
+        <span>{copy.signature}</span>
+      </p>
+
+      <div className="footer-bottom">
+        <p className="footer-disclaimer">{copy.disclaimer}</p>
+        <nav aria-label={lang === "tr" ? "Alt bağlantılar" : "Footer links"}>
+          {copy.links.map(([label, href]) => (
+            <a key={label} href={EXTERNAL[href] ?? href}>
+              {label}
+            </a>
           ))}
+        </nav>
+        <div className="footer-legal">
+          <a href={altHref} hrefLang={altLang} data-lang-switch={altLang}>
+            {copy.langLink}
+          </a>
         </div>
       </div>
-    </section>
-  );
-}
-
-/** The close: the last promise and the one button, the footer, and the name set across the page. */
-export function Close({ copy, lang }: { copy: SiteCopy["close"]; lang: Lang }) {
-  return (
-    <>
-      <section id="indir" className="section close" aria-labelledby="close-h">
-        <div className="wrap close__copy" data-sc-in data-sc-stagger="90">
-          <h2 id="close-h" className="display display--xl">{copy.h2}</h2>
-          <p className="lede">{copy.line}</p>
-          <a className="btn btn--ink btn--lg" href="#kurulum" data-hero-download><Down /><span data-download-label>{copy.button}</span></a>
-        </div>
-      </section>
-      <footer className="foot">
-        <div className="wrap foot__grid">
-          <div className="foot__brand">
-            <a className="bar__brand" href="#top"><Mark />Bilkent Asistan</a>
-            <p>{copy.disclaimer}</p>
-          </div>
-          <nav className="foot__cols" aria-label={lang === "tr" ? "Alt menü" : "Footer"}>
-            {copy.cols.map((col) => (
-              <div key={col.h}>
-                <p className="foot__h">{col.h}</p>
-                {col.links.map(([label, href]) => <a key={label} href={EXTERNAL[href] ?? href}>{label}</a>)}
-              </div>
-            ))}
-            <div>
-              <p className="foot__h">{lang === "tr" ? "Dil" : "Language"}</p>
-              <a href={lang === "tr" ? "/en/" : "/"} hrefLang={lang === "tr" ? "en" : "tr"} data-lang-switch={lang === "tr" ? "en" : "tr"}>{copy.langLink}</a>
-            </div>
-          </nav>
-        </div>
-        <div className="wrap foot__legal"><span>© 2026 Bilkent Asistan</span></div>
-        <p className="foot__word" aria-hidden="true">Bilkent Asistan</p>
-      </footer>
-    </>
+    </footer>
   );
 }

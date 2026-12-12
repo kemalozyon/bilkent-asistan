@@ -38,3 +38,7 @@ ui/src-tauri/binaries/
 
 # Cloudflare (wrangler) yerel dosyaları
 site/.wrangler/
+
+# Tanıtım videosu (Remotion) bağımlılıkları ve render çıktıları
+video/node_modules/
+video/out/

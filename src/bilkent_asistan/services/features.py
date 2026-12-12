@@ -39,7 +39,7 @@ COMMANDS: dict[str, str] = {
     "submit": "Ödeve dosya yükler; önce tam planı gösterip onay ister, gerekirse ayrıca 'gönder' onayı.",
     "model": "Model seçimi ve API key'leri: yerel Ollama ya da OpenAI, Gemini, Anthropic, OpenRouter (use, key, forget, status).",
     "ask": "Lokal veri üzerinde soru-cevap; model yerel (Ollama) ya da onaylı bir bulut sağlayıcı.",
-    "mcp": "MCP sunucusu (stdio): Claude Desktop gibi istemciler lokal veriyi okur; `mcp install` istemciye kaydeder.",
+    "mcp": "MCP sunucusu (stdio): Claude, Antigravity gibi istemciler lokal veriyi okur; `mcp install` istemciye kaydeder.",
 }
 
 DATA_SOURCES: list[dict[str, Any]] = [

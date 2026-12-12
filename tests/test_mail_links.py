@@ -115,3 +115,26 @@ def test_course_overview_includes_mail_items(store):
     assert ov2["upcoming"]["mail_items"] == [] and ov2["upcoming"]["hidden_mail_items"] == 2
     essay = next(i for i in ov2["upcoming"]["items"] if i["untrusted_title"] == "Reflection Drafts")
     assert essay["mail_confirms"] == [466]
+
+
+def test_mail_before_first_sync_sighting_still_conflicts(store):
+    # Gerçek 4 Aralık yapısı: mail 11:14'te "11 Aralık öğlen" der, sync ödevi 12:38'de ilk kez görür, Moodle'da
+    # 13 Aralık yazar ve tarih hiç değişmemiştir. İlk görülme zamanı hocanın düzenleme zamanı değildir: çakışma.
+    c = store.conn
+    item = c.execute("""INSERT INTO items(source, external_id, kind, module, course_id, title, due_at, status,
+                        content_hash, first_seen, last_seen) VALUES ('moodle', 'assign:220', 'assignment', 'assign',
+                        ?, 'Video Project Scripts', '2026-12-12T21:00:00Z', 'new', 'h', '2026-12-04T09:38:00Z',
+                        '2026-12-04T09:38:00Z')""", (store.ids["HCIV 101"],)).lastrowid
+    c.execute("""INSERT INTO mails(id, uidvalidity, uid, from_addr, subject, date, body_text, course_id, category,
+                 first_seen, last_seen) VALUES (665, 1, 665, 'Hoca <hoca@bilkent.edu.tr>', ?, ?, ?, ?, 'ders', ?, ?)""",
+              ("[AIRS: ALLCLSMAIL] Moodle tab for video scripts", "2026-12-04T08:14:00Z",
+               "Please upload your video project scripts on Moodle by noon on 11th of December Friday at the latest.",
+               store.ids["HCIV 101"], "2026-12-04T08:14:00Z", "2026-12-04T08:14:00Z"))
+    M.scan_mails(store, TZ, NOW)
+    when = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+    up = build_registry().call("list_upcoming", json.dumps({"days": 7}),
+                               ToolContext(store=store, clock=lambda: when, tz=TZ))
+    [m] = [m for m in up["mail_items"] if m["mail_id"] == 665]
+    assert m["conflict"] is True and m["linked_item_id"] == item
+    assert (m["date_from"], m["due_time"]) == ("2026-12-11", "12:00")
+    assert m["moodle_due_local"].startswith("2026-12-13T00:00")

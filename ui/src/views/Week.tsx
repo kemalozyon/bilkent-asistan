@@ -26,7 +26,7 @@ export type Week = {
 /** Hoca maillerinden kuralla çıkarılan görev/iptal/sınav bilgisi (source: mail). untrusted_text dış içerik. */
 export type MailItem = {
   kind: "task" | "cancellation" | "deadline_change" | "exam_info" | string; course: string; scope: "lecture" | "lab" | "all";
-  date_from: string; date_to: string; mail_id: number; untrusted_text: string; conflict?: boolean; superseded_by?: unknown;
+  date_from: string; date_to: string; mail_id: number; untrusted_text: string; conflict?: boolean; due_time?: string; superseded_by?: unknown;
 };
 export type Slot = { start: string; end: string; spare: boolean };
 export type Block = {
@@ -228,7 +228,7 @@ export function LectureRow({ b, cancel }: { b: Block; cancel?: MailItem | true }
 function MailRow({ m }: { m: MailItem }) {
   return (
     <div className="row">
-      <span className="time">—</span>
+      <span className="time">{m.due_time ?? "—"}</span>
       <Badge tone={m.conflict ? "warn" : undefined}>{MAIL_KIND[m.kind] ?? m.kind}</Badge>
       <span className="grow">
         <span className="title"><span className="course">{m.course}</span></span>

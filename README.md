@@ -8,7 +8,7 @@ macOS, Windows ve Linux'ta çalışır. [uv](https://docs.astral.sh/uv/) kurulu 
 
 ```sh
 uv tool install bilkent-asistan   # `bilkent` komutu kalıcı olarak kurulur
-bilkent init                      # Moodle, mail, STARS, ilk sync, Claude'a kayıt, arka plan işi
+bilkent init                      # Moodle, mail, STARS, ilk sync, Claude/Antigravity'ye kayıt, arka plan işi
 ```
 
 Başka yollar (GitHub Releases'ta):
@@ -17,7 +17,10 @@ Başka yollar (GitHub Releases'ta):
   Eklenti şifre sormaz; ilk kurulum için terminalde bir kez `uvx bilkent-asistan init` çalıştır.
 - **Masaüstü uygulaması** (macOS `.dmg`, Windows `.msi`/`.exe`, Linux `.AppImage`/`.deb`): Python gerekmez.
   Hafta, not hesabı, GPA senaryosu ve değişiklikler; ilk açılışta Kurulum sekmesi Moodle, mail ve STARS'ı
-  bağlar. İmzasız sürümde macOS ilk açılışta uyarır: uygulamaya sağ tıklayıp Aç.
+  bağlar. Uygulama henüz imzasız olduğu için ilk açılışta işletim sistemi uyarır:
+  - **macOS:** açmayı bir kez dene, sonra Sistem Ayarları → Gizlilik ve Güvenlik → "Yine de Aç".
+    "Hasarlı" uyarısı çıkarsa: `xattr -dr com.apple.quarantine "/Applications/Bilkent Asistan.app"`
+  - **Windows:** SmartScreen penceresinde "Ek bilgi" → "Yine de çalıştır".
 
 Denemek için kurmadan da çalışır: `uvx bilkent-asistan init` (arka plan işi için `uv tool install` gerekir).
 `init` her adımı sorar; adımlar tek tek de çalıştırılabilir (`bilkent setup`, `bilkent mcp install`,
@@ -145,7 +148,8 @@ uv run bilkent draft 359 "cuma gelemem, telafi sor" --copy   # yanıt taslağı;
 `mail.bilkent.edu.tr` IMAP'i salt okunur açılır (`EXAMINE`, `BODY.PEEK`): okundu işareti bile değişmez;
 mail gönderilmez, silinmez, taşınmaz. Gövde düz metin olarak saklanır, ekler indirilmez (yalnızca adları).
 `ask` ve MCP'de `search_mail` / `read_mail` tool'ları var; mail içeriği modele dış içerik
-(`untrusted_*`) olarak verilir. Mail süzme ve taslak cevap henüz yok.
+(`untrusted_*`) olarak verilir. Süzme `bilkent mail --important` / `--triage` ile, yanıt taslağı `bilkent draft` ile
+(göndermez; `[mail] server_drafts = true` ise Taslaklar klasörüne de yazar).
 
 ### Moodle'dan ne okunuyor
 
@@ -160,21 +164,22 @@ listesidir (`bilkent doctor --people` alanların yalnızca şeklini, değersiz g
 kişinin profilini ve çevrimiçi durumunu 2 istekle tazeler, çalışma başına en çok 3 kişi.
 Bilkent Moodle'ında genel arama (`core_search`) kapalı olduğu için `search` lokal depoda arar.
 
-### MCP (Claude Desktop vb.)
+### MCP (Claude, Antigravity vb.)
 
 `bilkent mcp` lokal veriyi MCP sunucusu olarak (stdio) açar: tüm okuma tool'ları, Moodle syllabus dosyasının metni (`get_syllabus_text`) ve onaylı iki lokal kayıt (`save_grade_weights`, `set_grade_score`). Her kayıttan önce istemci sana onay sorar; onay soramayan istemcide hiçbir şey yazılmaz. Ödev teslimi, STARS girişi ve mesaj gönderme yok.
 
-Claude'a kaydetmek:
+İstemciye kaydetmek:
 
 ```sh
 bilkent mcp install                        # Claude Desktop (macOS, Windows, Linux ayar dosyası)
+bilkent mcp install --client antigravity   # Antigravity (~/.gemini/config/mcp_config.json)
 bilkent mcp install --client claude-code   # Claude Code (`claude mcp add --scope user ...`)
-bilkent mcp uninstall
+bilkent mcp uninstall [--client ...]
 ```
 
 `mcp install` ayar dosyasına yalnızca `mcpServers.bilkent-asistan` kaydını yazar, önce ne yazacağını gösterip
 onay ister, eski dosyayı `.bak` olarak saklar. Komut mutlak yoldur; `uvx` ile çalışıyorsan kayıt `uvx bilkent-asistan mcp`
-olur. Sonra Claude Desktop'ı tamamen kapatıp aç. Not: istemcinin gördüğü veri (notlar, syllabus) o istemcinin modeline gider.
+olur. Sonra istemciyi yeniden başlat (ya da Antigravity'de yeni konuşma aç). Not: istemcinin gördüğü veri (notlar, syllabus) o istemcinin modeline gider.
 
 ### Paketleri derlemek (geliştirici)
 

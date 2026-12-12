@@ -1,8 +1,8 @@
-"""MCP istemcilerine (Claude Desktop, Claude Code) `bilkent mcp`'yi kaydetmek.
+"""MCP istemcilerine (Claude Desktop, Claude Code, Antigravity) `bilkent mcp`'yi kaydetmek.
 
-Claude Desktop ayar dosyasında yalnızca `mcpServers["bilkent-asistan"]` yazılır; diğer anahtarlar
+Claude Desktop ve Antigravity ayar dosyalarında yalnızca `mcpServers["bilkent-asistan"]` yazılır; diğer anahtarlar
 ve sunucular olduğu gibi kalır, yazmadan önce `.bak` yedeği alınır. Komut mutlak yoldur
-(Claude Desktop PATH'i görmez). `uvx` ile geçici ortamdan çalışılıyorsa kayıt da `uvx`
+(masaüstü istemcileri PATH'i görmeyebilir). `uvx` ile geçici ortamdan çalışılıyorsa kayıt da `uvx`
 üzerinden yapılır: geçici ortamın yolu önbellek temizlenince kaybolur.
 """
 
@@ -40,6 +40,10 @@ def claude_desktop_config_path(platform: str | None = None) -> Path:
         return base / "Claude" / "claude_desktop_config.json"
     base = os.environ.get("XDG_CONFIG_HOME")
     return (Path(base) if base else Path.home() / ".config") / "Claude" / "claude_desktop_config.json"
+
+
+def antigravity_config_path() -> Path:
+    return Path.home() / ".gemini" / "config" / "mcp_config.json"
 
 
 def server_entry(executable: str | None = None, *, uvx: str | None = None) -> ServerEntry:

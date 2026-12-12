@@ -7,12 +7,19 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && vite build --ssr src/render.tsx --outDir .ssr --emptyOutDir && node scripts/prerender.mjs",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "verify:serve": "node /Users/kemalozyon/.agents/skills/scroll-craft/scripts/serve.mjs --root dist --port 4577",
+    "verify:desktop": "node /Users/kemalozyon/.agents/skills/scroll-craft/scripts/shoot.mjs --url http://127.0.0.1:4577 --out lab/v5-desktop",
+    "verify:en": "node /Users/kemalozyon/.agents/skills/scroll-craft/scripts/shoot.mjs --url http://127.0.0.1:4577/en/ --out lab/v5-en",
+    "verify:mobile": "node /Users/kemalozyon/.agents/skills/scroll-craft/scripts/shoot.mjs --url http://127.0.0.1:4577 --width 390 --height 844 --out lab/v5-mobile",
+    "verify:reduced": "node /Users/kemalozyon/.agents/skills/scroll-craft/scripts/shoot.mjs --url http://127.0.0.1:4577 --reduced-motion --out lab/v5-reduced"
   },
   "dependencies": {
+    "@types/three": "^0.187.0",
     "lenis": "1.3.27",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

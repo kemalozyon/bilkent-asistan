@@ -3,9 +3,12 @@
 Kaynak: dersle eşleşmiş AIRS/CLSMAIL ya da hoca/asistan mailleri (Moodle bildirimleri hariç).
 - cancellation: "no lab(s) this/next week", "no class today", "cancel today's class", "Class Cancelled",
   "there will be no CTIS 359 classes on Thursday, November 12", "ders yapılmayacak / iptal".
-- task: "bring your laptop", "in-class assignment", "attendance is mandatory", "due/deadline … <tarih>".
+- task: "bring your laptop", "in-class assignment", "attendance is mandatory", "due/deadline … <tarih>",
+  "upload/submit … by <tarih>" (edilgen "should be submitted to moodle by" dahil), "teslim … kadar".
 - deadline_change: "I will extend the deadline to 28th of November", "deadline has been postponed", "ertelendi".
 - exam_info: sınav günü/saati/dersliği duyurusu (görev ya da son tarih değişikliği değilse).
+Eski tarih ayıklanır: "which was initially the 9th of December", "originally due", "instead of" sonrası tarih
+yeni son tarih sayılmaz. Saat: "by noon" → 12:00, "midnight" → 23:59, "23:59", "5 pm" (`due_time`).
 Tarih: cümlede açık tarih varsa o ("18 November", "13.11.2026", "(15.11-20.11)"); yoksa göreli ifade
 mailin yerel tarihine ve ders programına göre çözülür: today, tomorrow, this week, next week,
 next class/lecture (programdaki bir sonraki ders bloğu), next lab. Tarih bulunamayan cümle atlanır.
@@ -52,7 +55,10 @@ _TASK = re.compile(
     r"(?i)\b(bring\s+(?:your\s+)?(?:own\s+)?(?:laptops?|ipads?|computers?|calculators?)"
     r"|in-?class\s+(?:individual\s+)?(?:assignment|activity|exercise|work)"
     r"|attendance\s+(?:is\s+|will\s+be\s+)?(?:mandatory|compulsory|required|obligatory)"
-    r"|(?:due|deadline)\b|submit\s+(?:it\s+|them\s+|your\s+\w+\s+)?(?:by|before|until)\b"
+    r"|(?:due|deadline)\b"
+    r"|(?:submit(?:ted|ting)?|upload(?:ed|ing)?|hand(?:ed)?\s+in|turn(?:ed)?\s+in)\b[^.!?\n]{0,120}?"
+    r"\b(?:by|before|until|till|no\s+later\s+than)\b"
+    r"|(?:teslim|yükle)\w*[^.!?\n]{0,80}?(?:kadar|son\s+gün)"
     r"|bilgisayar(?:ınızı)?\s+getir|yoklama\s+(?:alınacak|zorunlu))")
 _DEADLINE_CHANGE = re.compile(
     r"(?i)\b(?:extend(?:s|ed|ing)?\s+(?:the\s+)?(?:deadline|due\s+date|submission)"
@@ -69,6 +75,17 @@ _RANGE = re.compile(r"(?<![\d:])(\d{1,2})[./](\d{1,2})(?:[./]\d{4})?\s*[-–]\s*
 _DMON = re.compile(rf"(?i)\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({_MON})\b\.?(?:,?\s+(\d{{4}}))?")
 _MOND = re.compile(rf"(?i)\b({_MON})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?:,?\s+(\d{{4}}))?")
 _SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+# Eski (geçersiz) tarih: "which was initially the 9th of December", "originally due Nov 5", "instead of 3 Dec".
+# Yalnızca anahtar kelimeden sonraki İLK tarih silinir ("was due Friday is now due 9 Dec" yeni tarihi korur).
+_DATE_TOKEN = (rf"(?:\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:{_MON})\b\.?(?:,?\s+\d{{4}})?"
+               rf"|(?:{_MON})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?\b(?:,?\s+\d{{4}})?"
+               r"|\d{1,2}[./]\d{1,2}(?:[./]\d{4})?)")
+_OLD_DATE = re.compile(r"(?i)\b(?:initially|originally|previously|formerly|instead\s+of|was\s+due|"
+                       rf"eskiden|önceden|başta)\b[^.,;)\n]{{0,40}}?{_DATE_TOKEN}")
+_NOON = re.compile(r"(?i)\b(?:noon|midday|öğlen?|öğle\s+vakti)\b")
+_MIDNIGHT = re.compile(r"(?i)\b(?:midnight|gece\s+yarısı)\b")
+_CLOCK = re.compile(r"(?i)(?<![\d.:/])(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?![a-z])"
+                    r"|(?<![\d.:/])(?:saat\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)(?![\d.:/])")
 
 
 @dataclass(frozen=True)
@@ -79,6 +96,27 @@ class MailTask:
     date_to: date
     text: str
     relative: str | None = None
+    due_time: str | None = None     # yerel "HH:MM"; yalnızca görev ve son tarih değişikliğinde
+
+
+def due_time(text: str) -> str | None:
+    """Cümledeki son tarih saati: noon → 12:00, midnight → 23:59, "5 pm" → 17:00, "23:59"."""
+    if _NOON.search(text):
+        return "12:00"
+    if _MIDNIGHT.search(text):
+        return "23:59"
+    m = _CLOCK.search(text)
+    if not m:
+        return None
+    if m.group(3):
+        h, mi = int(m.group(1)), int(m.group(2) or 0)
+        if not 1 <= h <= 12 or mi > 59:
+            return None
+        pm = m.group(3).lower().startswith("p")
+        h = (h % 12) + (12 if pm else 0)
+    else:
+        h, mi = int(m.group(4)), int(m.group(5))
+    return f"{h:02d}:{mi:02d}"
 
 
 def _year(month: int, day: int, base: date, year: str | None) -> date | None:
@@ -168,13 +206,13 @@ def extract(subject: str, body: str, sent: datetime, slots: list[tuple[int, str,
     out: dict[tuple, MailTask] = {}
 
     def dates_for(s: str, scope: str) -> list[tuple[date, date, str | None]]:
-        rng = _RANGE.search(s)
+        rng = _RANGE.search(_OLD_DATE.sub(" ", s))
         if rng:
             a = _year(int(rng.group(2)), int(rng.group(1)), base, None)
             b = _year(int(rng.group(4)), int(rng.group(3)), base, None)
             if a and b and a <= b:
                 return [(a, b, None)]
-        found = explicit_dates(s, base)
+        found = explicit_dates(_OLD_DATE.sub(" ", s), base)
         if found:
             return [(d, d, None) for d in found]
         nxt = _NEXT_CLASS.search(s)
@@ -216,8 +254,9 @@ def extract(subject: str, body: str, sent: datetime, slots: list[tuple[int, str,
         dated = [(s, ds) for s, ds in found if ds]
         if dated:
             text = " · ".join(dict.fromkeys(s for s, _ in found))[:TEXT_MAX]
-            a, b, rel = dated[0][1][0]
-            out.setdefault((kind, "all", a), MailTask(kind, "all", a, b, text, rel))
+            first, ((a, b, rel), *_) = dated[0]
+            when = due_time(first) if kind in ("task", "deadline_change") else None
+            out.setdefault((kind, "all", a), MailTask(kind, "all", a, b, text, rel, when))
     return list(out.values())
 
 
@@ -250,9 +289,9 @@ def scan_mails(store: Store, tz: str, now: datetime) -> int:
             for t in extract(r["subject"] or "", r["body_text"] or "", sent, _slots(conn, int(r["course_id"]))):
                 cur = conn.execute(
                     """INSERT OR IGNORE INTO mail_tasks(mail_id, course_id, kind, scope, date_from, date_to, relative,
-                       text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       text, created_at, due_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (r["id"], r["course_id"], t.kind, t.scope, t.date_from.isoformat(), t.date_to.isoformat(),
-                     t.relative, t.text, to_iso(now)))
+                     t.relative, t.text, to_iso(now), t.due_time))
                 added += cur.rowcount
         conn.execute(f"UPDATE mails SET tasks_scanned = 1 WHERE tasks_scanned = 0 AND id IN "
                      f"({','.join(str(int(r['id'])) for r in rows) or 'NULL'})")
@@ -280,6 +319,8 @@ def item_view(r: sqlite3.Row) -> dict[str, Any]:
                            "untrusted_text": r["text"]}
     if r["relative"]:
         out["resolved_from"] = r["relative"]   # "next class" → programdaki bir sonraki ders
+    if "due_time" in r.keys() and r["due_time"]:
+        out["due_time"] = r["due_time"]          # maildeki saat ("by noon" → 12:00)
     return out
 
 
@@ -332,8 +373,10 @@ def resolve_mail_items(conn: sqlite3.Connection, start: date, end: date, now: da
       LINK_MAX_DAYS gün uzak): `linked_item_id`.
     - Aynı Moodle kaydına bağlı maillerden en yenisi geçerlidir, eskiler `superseded_by: <mail_id>`.
     - En yeni mailin tarihi Moodle son tarihiyle aynıysa mail ayrıca gösterilmez, Moodle kaydına `mail_confirms`.
-      Farklıysa ve mail Moodle'daki son tarih değişikliğinden (yoksa kaydın ilk görülmesinden) sonra geldiyse
-      `conflict: true` ile iki tarih de gösterilir; daha önce geldiyse Moodle esastır (`superseded_by_item`).
+      Farklıysa Moodle ancak son tarihi mailden SONRA değiştiyse (kayıtlı due_changed) esastır
+      (`superseded_by_item`); aksi hâlde `conflict: true` ile iki tarih de gösterilir. Kaydın ilk görülme zamanı
+      ölçüt değildir: o, hocanın Moodle'ı ne zaman düzenlediğini değil sync'in kaydı ne zaman gördüğünü söyler
+      (ör. mail 11:14'te "11 Aralık öğlen" der, sync ödevi 12:38'de görür, Moodle'da 13 Aralık yazar).
     - Moodle kaydı olmayan aynı konulu mailler (≥ TOPIC_MIN_WORDS ortak kelime) arasında da en yenisi geçerlidir.
     Geçersizleşen ve tarihi geçmiş kayıtlar varsayılan listede yoktur, `hidden`'da durur.
     """
@@ -392,12 +435,12 @@ def resolve_mail_items(conn: sqlite3.Connection, start: date, end: date, now: da
             hidden_ids.add(id(old))
         it = newest["_item"]
         due_local = from_iso(it["due_at"]).astimezone(zone)
-        moodle_at = last_change.get(iid) or it["first_seen"]
+        changed_at = last_change.get(iid)
         if newest["date_from"] == due_local.date().isoformat():
             annotations.setdefault(iid, {}).setdefault("mail_confirms", []).append(newest["mail_id"])
             newest["merged_into_item"] = iid
             hidden_ids.add(id(newest))
-        elif (newest["_at"] or "") > (moodle_at or ""):
+        elif changed_at is None or (newest["_at"] or "") > changed_at:
             newest["conflict"] = True
             newest["moodle_due_local"] = due_local.isoformat(timespec="minutes")
             annotations.setdefault(iid, {}).setdefault("mail_conflicts", []).append(

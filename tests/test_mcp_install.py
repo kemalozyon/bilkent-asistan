@@ -1,4 +1,4 @@
-"""`bilkent mcp install` / `uninstall` ve `bilkent init` (gerçek Claude ayarına dokunmadan)."""
+"""`bilkent mcp install` / `uninstall` ve `bilkent init` (gerçek Claude / Antigravity ayarına dokunmadan)."""
 
 import json
 from pathlib import Path
@@ -14,10 +14,17 @@ runner = CliRunner()
 
 
 @pytest.fixture
-def desktop_config(tmp_path, monkeypatch):
+def antigravity_config(tmp_path, monkeypatch):
+    path = tmp_path / ".gemini" / "config" / "mcp_config.json"
+    monkeypatch.setattr(mcp_clients, "antigravity_config_path", lambda: path)
+    monkeypatch.setattr(mcp_clients, "bilkent_executable", lambda: "/opt/venv/bin/bilkent")
+    return path
+
+
+@pytest.fixture
+def desktop_config(tmp_path, antigravity_config, monkeypatch):
     path = tmp_path / "Claude" / "claude_desktop_config.json"
     monkeypatch.setattr(mcp_clients, "claude_desktop_config_path", lambda platform=None: path)
-    monkeypatch.setattr(mcp_clients, "bilkent_executable", lambda: "/opt/venv/bin/bilkent")
     return path
 
 
@@ -28,6 +35,7 @@ def test_config_paths(monkeypatch):
     assert mcp_clients.claude_desktop_config_path("win32").parts[-2:] == ("Claude", "claude_desktop_config.json")
     monkeypatch.setenv("XDG_CONFIG_HOME", "/x/cfg")
     assert mcp_clients.claude_desktop_config_path("linux") == Path("/x/cfg/Claude/claude_desktop_config.json")
+    assert mcp_clients.antigravity_config_path().parts[-3:] == (".gemini", "config", "mcp_config.json")
 
 
 def test_uvx_entry_for_ephemeral_env():
@@ -101,7 +109,68 @@ def test_init_runs_steps_in_order(isolated_home, desktop_config, monkeypatch):
     assert steps == [["sync"], ["mcp", "install", "--client", "claude-desktop"], ["schedule", "install"]]
 
 
+def test_antigravity_install_and_targeted_uninstall(desktop_config, antigravity_config):
+    desktop_config.parent.mkdir(parents=True)
+    desktop_config.write_text(json.dumps({"mcpServers": {"bilkent-asistan": {"command": "/opt/venv/bin/bilkent",
+                                                                             "args": ["mcp"]}}}))
+    antigravity_config.parent.mkdir(parents=True)
+    original = {"mcpServers": {"other": {"url": "https://mcp.example/mcp"}}}
+    antigravity_config.write_text(json.dumps(original))
+
+    result = runner.invoke(cli.app, ["mcp", "install", "--client", "antigravity"], input="y\n")
+    assert result.exit_code == 0, result.output
+    data = json.loads(antigravity_config.read_text())
+    assert data["mcpServers"]["other"] == {"url": "https://mcp.example/mcp"}
+    assert data["mcpServers"]["bilkent-asistan"] == {"command": "/opt/venv/bin/bilkent", "args": ["mcp"]}
+    assert json.loads(antigravity_config.with_name("mcp_config.json.bak").read_text()) == original
+
+    again = runner.invoke(cli.app, ["mcp", "install", "--client", "antigravity"])
+    assert "Antigravity: zaten kayıtlı" in again.output
+
+    removed = runner.invoke(cli.app, ["mcp", "uninstall", "--client", "antigravity"])
+    assert "Antigravity kaydı silindi" in removed.output
+    assert json.loads(antigravity_config.read_text())["mcpServers"] == {"other": {"url": "https://mcp.example/mcp"}}
+    # Hedefli silme Claude Desktop kaydına dokunmaz.
+    assert "bilkent-asistan" in json.loads(desktop_config.read_text())["mcpServers"]
+
+
+def test_init_offers_antigravity_when_agy_present(isolated_home, desktop_config, monkeypatch):
+    secrets = MemorySecretStore()
+    secrets.set(MOODLE_TOKEN, "t")
+    monkeypatch.setattr(cli, "_secret_store", lambda: secrets)
+    steps = []
+    monkeypatch.setattr(cli, "_run_step", lambda args: steps.append(args) or True)
+    monkeypatch.setattr(cli, "schedule_backend", lambda: None)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/local/bin/agy" if name == "agy" else None)
+    # mail: hayır, STARS: hayır, Claude Desktop: hayır, Antigravity: evet
+    result = runner.invoke(cli.app, ["init"], input="n\nn\nn\ny\n")
+    assert result.exit_code == 0, result.output
+    assert steps == [["sync"], ["mcp", "install", "--client", "antigravity"]]
+
+
 def test_run_step_invokes_real_command(isolated_home, desktop_config):
     assert cli._run_step(["mcp", "install", "-y"]) is True
     assert cli._run_step(["mcp", "install", "--client", "nope"]) is False
     assert json.loads(desktop_config.read_text())["mcpServers"]["bilkent-asistan"]["args"] == ["mcp"]
+
+
+def test_mcp_startup_helpers_tolerate_locked_keychain(isolated_home, monkeypatch):
+    import contextlib
+
+    from keyring.errors import KeyringError
+
+    from bilkent_asistan.config import load_settings
+    from bilkent_asistan.services.sync import draft_pusher
+    from bilkent_asistan.store.db import connect
+    from bilkent_asistan.store.repo import Store
+
+    class LockedStore(MemorySecretStore):
+        def get(self, key: str) -> str | None:
+            raise KeyringError("locked")
+
+    monkeypatch.setattr(cli, "_secret_store", lambda: LockedStore())
+    settings = load_settings()
+    store = Store(connect(":memory:"))
+    with contextlib.ExitStack() as stack:
+        assert cli._live_moodle(settings, store, stack) is None
+    assert draft_pusher(settings, store, LockedStore()) is None

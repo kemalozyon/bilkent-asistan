@@ -6,3 +6,5 @@ shots/
 lab/
 media-src/
 .backup-*/
+.dev.vars
+.dev.vars.*

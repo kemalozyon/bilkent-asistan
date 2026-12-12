@@ -108,6 +108,19 @@ def test_attendance_limits(store):
     assert "CTIS 365" not in by  # devam kuralı yok
 
 
+def test_unrecorded_sessions_are_not_missed(store):
+    # STARS'ta "/ 2": hoca yoklamayı işlemedi. Kaçırılmış sayılmaz, oran yalnızca işlenmişlerden.
+    c = store.conn
+    for ext, attended, hours in (("h-blank1", None, 2), ("h-blank2", None, 1)):
+        c.execute("""INSERT INTO attendance(source, external_id, course_id, title, date, attended, hours,
+                     content_hash, first_seen, last_seen) VALUES ('stars', ?, ?, 'W', '2026-10-08', ?, ?, 'h', ?, ?)""",
+                  (ext, store.ids["HCIV 102"], attended, hours, iso(), iso()))
+    hciv = next(a for a in P.attendance_limits(store) if a["course"] == "HCIV 102")
+    lim = hciv["limits"][0]
+    assert lim["missed_hours"] == 2 and lim["unrecorded_sessions"] == 2 and lim["unrecorded_hours"] == 3
+    assert hciv["can_still_miss"] == 5 and not hciv["warn"]
+
+
 def test_attendance_warning_when_budget_below_a_week(store):
     store.conn.execute("UPDATE attendance SET attended = 3 WHERE course_id = ?", (store.ids["HCIV 102"],))
     hciv = next(a for a in P.attendance_limits(store) if a["course"] == "HCIV 102")

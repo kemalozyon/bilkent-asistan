@@ -7,26 +7,81 @@ export const ISSUES_URL = `${REPO_URL}/issues`;
 export const UV_URL = "https://docs.astral.sh/uv/getting-started/installation/";
 
 /** A real icon file in public/assets/icons. */
-export function Ic({ name, size = 24, alt = "", className = "" }: { name: string; size?: number; alt?: string; className?: string }) {
+export function Ic({ name, size = 20, alt = "", className = "" }: { name: string; size?: number; alt?: string; className?: string }) {
   return (
-    <img className={`ic${className ? " " + className : ""}`} src={`/assets/icons/${name}.svg`} alt={alt} width={size} height={size} loading="lazy" decoding="async" />
+    <img
+      className={`ic${className ? " " + className : ""}`}
+      src={`/assets/icons/${name}.svg`}
+      alt={alt}
+      width={size}
+      height={size}
+      loading="lazy"
+      decoding="async"
+    />
   );
 }
 
-/** A lucide glyph fetched as a file; drawn in the text colour through a mask. */
-export function Glyph({ name, size = 20 }: { name: string; size?: number }) {
-  return <span className="glyph" style={{ ["--g" as string]: `url(/assets/icons/ui-${name}.svg)`, ["--gs" as string]: `${size}px` }} aria-hidden="true" />;
+/** A lucide glyph fetched as a local SVG file; drawn in currentColor through a mask. */
+export function Glyph({ name, size = 18 }: { name: string; size?: number }) {
+  return (
+    <span
+      className="glyph"
+      style={{ ["--g" as string]: `url(/assets/icons/ui-${name}.svg)`, ["--gs" as string]: `${size}px` }}
+      aria-hidden="true"
+    />
+  );
+}
+
+export function SourceIcon({ src, size = 16 }: { src: "moodle" | "stars" | "mail"; size?: number }) {
+  if (src === "moodle") return <Ic name="moodle" size={size} />;
+  if (src === "stars") return <Glyph name="graduation-cap" size={size} />;
+  return <Glyph name="mail" size={size} />;
+}
+
+/** Sharp architectural geometric "B" brand mark echoing the Blender 3D sculptural emblem. */
+export function BrandMark({ size = 34 }: { size?: number }) {
+  const h = Math.round(size * 1.25);
+  return (
+    <svg className="brand-svg" width={size} height={h} viewBox="0 0 36 45" fill="none" aria-hidden="true">
+      {/* Left chamfered spine */}
+      <path d="M2 7.5L7.5 2H13.5V43H2V7.5Z" fill="currentColor" />
+      {/* Precision cyan core seam */}
+      <rect x="14.5" y="4" width="2" height="37" fill="#17c1fe" />
+      {/* Upper bowl */}
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M17.5 2H24.5C30.3 2 34 6.2 34 11.8C34 17.4 30.3 21.5 24.5 21.5H17.5V2ZM21.8 7.5V16H24.2C26.9 16 28.6 14.3 28.6 11.8C28.6 9.3 26.9 7.5 24.2 7.5H21.8Z"
+        fill="currentColor"
+      />
+      {/* Lower bowl (optically wider) */}
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M17.5 23.2H25.2C31.5 23.2 35.5 27.6 35.5 33.1C35.5 38.6 31.5 43 25.2 43H17.5V23.2ZM21.8 28.7V37.5H24.9C27.8 37.5 29.8 35.7 29.8 33.1C29.8 30.5 27.8 28.7 24.9 28.7H21.8Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/** Crisp northeast arrow icon matching aerukart.com. */
+export function ArrowNE({ className = "arrow-icon" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path d="M7 17L17 7M17 7H8M17 7V16" strokeLinecap="square" />
+    </svg>
+  );
 }
 
 export function Check() {
   return (
     <svg className="tick" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m3.5 8.4 2.8 2.8 6.2-6.4" />
+      <path d="m3.2 8.4 3 3 6.6-6.8" />
     </svg>
   );
 }
 
-/** The download glyph on every download button (the app ships for three systems, so no logo). */
 export function Down() {
   return (
     <svg className="down" viewBox="0 0 16 16" aria-hidden="true">
@@ -35,47 +90,25 @@ export function Down() {
   );
 }
 
-/** The product's mark: the app's own green "B" tile, the same one its sidebar shows. */
-export function Mark({ size = 28 }: { size?: number }) {
-  return <span className="mark" style={{ ["--m" as string]: `${size}px` }} aria-hidden="true">B</span>;
-}
-
-/** A framed stage: a real photograph as the ground, the product placed on it. One per section at most. */
-export function Stage({ src, pos = "50% 50%", tint, className = "", label, children }: {
-  src?: string; pos?: string; tint?: boolean; className?: string; label?: string; children: ReactNode;
-}) {
+/** Rolling vertical split-character hover label (exact aerukart.com micro-interaction, accessible to screen readers). */
+export function RollText({ text, children }: { text: string; children?: ReactNode }) {
+  const chars = [...text];
   return (
-    <div className={`stage${tint ? " stage--tint" : ""}${className ? " " + className : ""}`} role={label ? "img" : undefined} aria-label={label}>
-      {src ? <img className="stage__bg" src={src} alt="" width="1376" height="768" loading="lazy" decoding="async" style={{ objectPosition: pos }} aria-hidden="true" /> : null}
+    <span className="roll-text">
+      <span className="sr-only">{text}</span>
+      <span className="roll-track" aria-hidden="true">
+        {chars.map((ch, idx) => (
+          <span
+            key={idx}
+            className="roll-char"
+            style={{ ["--i" as string]: idx }}
+          >
+            <span>{ch === " " ? "\u00A0" : ch}</span>
+            <span>{ch === " " ? "\u00A0" : ch}</span>
+          </span>
+        ))}
+      </span>
       {children}
-    </div>
-  );
-}
-
-/** One window chrome for every app screenshot on the page. */
-export function Window({ title, className = "", src, alt, w = 2360, h = 1520, eager }: {
-  title?: ReactNode; className?: string; src: string; alt: string; w?: number; h?: number; eager?: boolean;
-}) {
-  return (
-    <figure className={`win${className ? " " + className : ""}`}>
-      <div className="win__bar" aria-hidden="true">
-        <span className="win__dots"><i /><i /><i /></span>
-        {title ? <span className="win__title">{title}</span> : null}
-      </div>
-      <img src={src} alt={alt} width={w} height={h} loading={eager ? "eager" : "lazy"} decoding="async" />
-    </figure>
-  );
-}
-
-/** A notification as macOS shows it. */
-export function Toast({ t, time, b, className = "" }: { t: string; time: string; b: string; className?: string }) {
-  return (
-    <div className={`toast${className ? " " + className : ""}`}>
-      <Mark size={34} />
-      <div className="toast__text">
-        <b>{t}<time>{time}</time></b>
-        <span>{b}</span>
-      </div>
-    </div>
+    </span>
   );
 }

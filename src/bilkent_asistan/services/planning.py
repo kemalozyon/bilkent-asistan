@@ -119,14 +119,22 @@ def course_attendance_limits(store: Store, course_id: int, ratio: float | None =
     if not u.attendance_rules:
         return []
     rows = read.attendance(store.conn, course_id)
+    # STARS'ta "/ 2" gibi boş hücre: hoca o dersin yoklamasını işlemedi. Kaçırılmış sayılmaz; STARS'ın
+    # oranı bu saatleri devamsız saydığı için oran da yalnızca işlenmiş kayıtlardan yeniden hesaplanır.
+    recorded_rows = [r for r in rows if r["attended"] is not None and r["hours"] is not None]
+    if len(recorded_rows) < len(rows):
+        rec_hours = sum(float(r["hours"]) for r in recorded_rows)
+        ratio = 100 * sum(float(r["attended"]) for r in recorded_rows) / rec_hours if rec_hours else None
     has_lab_rule = any(r.scope == "lab" for r, _ in u.attendance_rules)
     weeks = u.weeks or SEMESTER_WEEKS
     weeks_source = u.weeks_source or "varsayım"
     out = []
     for rule, source in u.attendance_rules:
-        recs = _scope_records(rows, rule.scope, has_lab_rule)
+        scoped = _scope_records(rows, rule.scope, has_lab_rule)
+        recs = [r for r in scoped if r["attended"] is not None and r["hours"] is not None]
+        unrecorded = [r for r in scoped if r["attended"] is None or r["hours"] is None]
         wk = weekly_hours(store, rule.scope if has_lab_rule or rule.scope != "all" else "all").get(course_id)
-        missed = sum(float(r["hours"] or 0) - float(r["attended"] or 0) for r in recs) if recs else None
+        missed = sum(max(0.0, float(r["hours"]) - float(r["attended"])) for r in recs) if recs else None
         if rule.kind == "max_missed_hours":
             allowed: float | None = rule.value
         else:
@@ -147,6 +155,9 @@ def course_attendance_limits(store: Store, course_id: int, ratio: float | None =
             "below_now": below,
             "status": _status(left, wk, below),
         }
+        if unrecorded:
+            entry["unrecorded_sessions"] = len(unrecorded)
+            entry["unrecorded_hours"] = hours_value(sum(float(r["hours"] or 0) for r in unrecorded))
         if rule.kind == "min_percent":
             entry["weeks"] = weeks
             entry["weeks_source"] = weeks_source

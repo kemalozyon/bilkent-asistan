@@ -110,6 +110,7 @@ def render_week(w: dict[str, Any]) -> list[str]:
         out += ["", t("week.from_mail", n=len(w["from_mail"]))]
         for m in w["from_mail"]:
             when = m["date_from"] if m["date_from"] == m["date_to"] else f"{m['date_from']}–{m['date_to'][5:]}"
+            when += f" {m['due_time']}" if m.get("due_time") else ""
             what = t(f"mail.kind.{m['kind']}") if m["kind"] in MAIL_KINDS else m["kind"]
             scope = " (lab)" if m["scope"] == "lab" else ""
             flag = t("mail.conflict") if m.get("conflict") else ""
@@ -428,7 +429,8 @@ def render_course(c: dict[str, Any]) -> list[str]:
                    f" — {it.get('remaining', '')} kaldı{_status(it)}")
     for m in up.get("mail_items") or []:
         flag = " ⚠ Moodle'daki tarihle çelişiyor" if m.get("conflict") else ""
-        out.append(f"  {m['date_from']}  mail · {_clean(m['untrusted_text'])[:70]}{flag}")
+        when = m["date_from"] + (f" {m['due_time']}" if m.get("due_time") else "")
+        out.append(f"  {when}  mail · {_clean(m['untrusted_text'])[:70]}{flag}")
     if not up["items"] and not up.get("mail_items"):
         out.append("  yok")
 

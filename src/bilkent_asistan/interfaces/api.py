@@ -73,14 +73,14 @@ class Setup:
     mail: Any     # (address, password) -> (ok, message)
     stars: Any    # () -> (ok, message)
     status: Any   # () -> dict
-    mcp_install: Any = None       # (client) -> (ok, message); client: claude-desktop | claude-code
+    mcp_install: Any = None       # (client) -> (ok, message); client: claude-desktop | claude-code | antigravity
     schedule_install: Any = None  # () -> (ok, message)
 
 
 # Canlı sync adımlarının arayüzdeki adı (SYNC_ARGS'taki komutlar).
 STEP_LABELS = {"sync": "Moodle ve mail", "stars": "STARS"}
 SyncStep = Callable[[list[str]], dict[str, Any]]
-MCP_INSTALL_CLIENTS = ("claude-desktop", "claude-code")
+MCP_INSTALL_CLIENTS = ("claude-desktop", "claude-code", "antigravity")
 
 
 class McpInstallCall(BaseModel):
@@ -200,7 +200,7 @@ def build_app(tool_ctx: ToolContext, token: str, *, setup: Setup | None = None,
             @app.post("/setup/mcp-install")
             async def setup_mcp_install(call: McpInstallCall) -> dict[str, Any]:
                 if call.client not in MCP_INSTALL_CLIENTS:
-                    raise HTTPException(400, "client: claude-desktop | claude-code")
+                    raise HTTPException(400, "client: claude-desktop | claude-code | antigravity")
                 ok, message = await anyio.to_thread.run_sync(setup.mcp_install, call.client)
                 return {"ok": ok, "message": message}
 
@@ -279,15 +279,22 @@ def real_setup(settings: Settings) -> Setup:
                                  stdin=subprocess.DEVNULL, timeout=60)
             return (res.returncode == 0,
                     "Claude Code'a eklendi." if res.returncode == 0 else f"claude mcp add başarısız ({res.returncode}).")
-        path = mcp_clients.claude_desktop_config_path()
+        if client == "antigravity":
+            path = mcp_clients.antigravity_config_path()
+            already_msg = "Antigravity'de zaten kayıtlı."
+            saved_msg = "Antigravity'ye eklendi; yeni konuşma başlat ya da MCP sunucularını yenile."
+        else:
+            path = mcp_clients.claude_desktop_config_path()
+            already_msg = "Claude Desktop'ta zaten kayıtlı."
+            saved_msg = "Claude Desktop'a eklendi; Claude'u tamamen kapatıp yeniden aç."
         try:
             plan = mcp_clients.plan_desktop_install(path, entry)
         except (ValueError, json.JSONDecodeError) as exc:
             return False, f"{path.name} okunamadı ({exc}); dosyaya dokunulmadı."
         if not plan.changed:
-            return True, "Claude Desktop'ta zaten kayıtlı."
+            return True, already_msg
         mcp_clients.apply_desktop(plan)
-        return True, "Claude Desktop'a eklendi; Claude'u tamamen kapatıp yeniden aç."
+        return True, saved_msg
 
     def schedule_install() -> tuple[bool, str]:
         from bilkent_asistan.scheduling import backend
@@ -305,12 +312,11 @@ def real_setup(settings: Settings) -> Setup:
         return True, (f"Kuruldu: her {settings.sync.interval_minutes} dakikada sync, "
                       f"her sabah {settings.brief.time_text} özet.")
 
-    def _mcp_installed() -> bool:
+    def _config_installed(path: Any) -> bool:
         from bilkent_asistan.services import mcp_clients
 
         try:
-            plan = mcp_clients.plan_desktop_install(mcp_clients.claude_desktop_config_path(),
-                                                    mcp_clients.server_entry())
+            plan = mcp_clients.plan_desktop_install(path, mcp_clients.server_entry())
         except Exception:  # noqa: BLE001 — durum sorgusu kurulum ekranını bozmasın
             return False
         return not plan.changed or bool(plan.existing_name)
@@ -327,10 +333,17 @@ def real_setup(settings: Settings) -> Setup:
             return False
 
     def status() -> dict[str, Any]:
+        from bilkent_asistan.services import mcp_clients
+
         store = cli._secret_store()
+        claude_ok = _config_installed(mcp_clients.claude_desktop_config_path())
+        antigravity_ok = _config_installed(mcp_clients.antigravity_config_path())
         return {"moodle": bool(store.get(MOODLE_TOKEN)), "mail": bool(store.get(IMAP_PASSWORD)),
                 "stars_session": settings.stars_state_path.exists(),
-                "mcp_installed": _mcp_installed(), "schedule_installed": _schedule_installed(),
+                "mcp_installed": claude_ok or antigravity_ok,
+                "claude_desktop_installed": claude_ok,
+                "antigravity_installed": antigravity_ok,
+                "schedule_installed": _schedule_installed(),
                 "claude_code_available": shutil.which("claude") is not None}
 
     return Setup(moodle=moodle, mail=mail, stars=stars, status=status,
