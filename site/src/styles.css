@@ -2920,6 +2920,21 @@ textarea:focus-visible {
   color: var(--cyan);
 }
 
+/* Anonymous-contact note under the lede: same cyan accent as the reason ticks */
+.contact-anon {
+  margin-top: 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--cyan);
+  color: #e4f3fc;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.contact-optional {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .contact-form-note {
   margin-top: 24px;
   color: var(--muted);

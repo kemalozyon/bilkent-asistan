@@ -7,6 +7,11 @@
   "name": "bilkent-asistan",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
+  // Özel alan adı: Cloudflare DNS kaydını ve sertifikayı deploy sırasında kendisi kurar.
+  "routes": [{ "pattern": "bilkent-asistan.kemalozyon.com", "custom_domain": true }],
+  // Kötüye kullanıma karşı: IP başına dakikada 3 deneme (Cloudflare rate limiter) ve günlük sayaçlar (KV).
+  "ratelimits": [{ "name": "CONTACT_BURST", "namespace_id": "2201", "simple": { "limit": 3, "period": 60 } }],
+  "kv_namespaces": [{ "binding": "CONTACT_KV", "id": "c9978b1009cc4720b224a8c847ec3938" }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

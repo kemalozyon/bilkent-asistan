@@ -18,6 +18,7 @@ export function initContact() {
   const flag = new URLSearchParams(location.search).get("contact");
   if (flag === "sent") show(form.dataset.msgOk, "ok");
   if (flag === "error") show(form.dataset.msgErr, "err");
+  if (flag === "rate") show(form.dataset.msgRate, "err");
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -31,6 +32,10 @@ export function initContact() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(data),
       });
+      if (res.status === 429) {
+        show(form.dataset.msgRate, "err");
+        return;
+      }
       if (!res.ok) throw new Error(String(res.status));
       form.reset();
       if (stamp) stamp.value = String(Date.now());

@@ -10,6 +10,8 @@ const dist = path.join(root, "dist");
 const template = fs.readFileSync(path.join(dist, "index.html"), "utf8");
 const { render } = await import(pathToFileURL(path.join(root, ".ssr", "render.js")).href);
 
+// Public address: canonical, og:url, og:image and hreflang must be absolute.
+const SITE = "https://bilkent-asistan.kemalozyon.com";
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 for (const [lang, out] of [["tr", "index.html"], ["en", "en/index.html"]]) {
@@ -21,7 +23,9 @@ for (const [lang, out] of [["tr", "index.html"], ["en", "en/index.html"]]) {
     .replace(/__DESCRIPTION__/g, esc(r.description))
     .replace(/__OG_DESCRIPTION__/g, esc(r.ogDescription))
     .replace(/__OG_LOCALE__/g, lang === "tr" ? "tr_TR" : "en_US")
-    .replace(/__ALT_HREF__/g, lang === "tr" ? "/en/" : "/")
+    .replace(/__URL__/g, `${SITE}${lang === "tr" ? "/" : "/en/"}`)
+    .replace(/__ALT_HREF__/g, `${SITE}${lang === "tr" ? "/en/" : "/"}`)
+    .replace(/__SITE__/g, SITE)
     .replace(/__ALT_LANG__/g, lang === "tr" ? "en" : "tr")
     .replace('<div id="root"></div>', r.html);
   const file = path.join(dist, out);

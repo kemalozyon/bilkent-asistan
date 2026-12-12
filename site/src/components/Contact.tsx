@@ -13,6 +13,7 @@ export function Contact({ copy, lang }: { copy: SiteCopy["contact"]; lang: Lang 
             <em>{copy.h2Em}</em>
           </h2>
           <p className="contact-lede">{copy.lede}</p>
+          <p className="contact-anon">{copy.anon}</p>
           <ul className="contact-reasons">
             {copy.reasons.map((r) => (
               <li key={r}>
@@ -32,6 +33,7 @@ export function Contact({ copy, lang }: { copy: SiteCopy["contact"]; lang: Lang 
           data-msg-sending={copy.sending}
           data-msg-ok={copy.ok}
           data-msg-err={copy.err}
+          data-msg-rate={copy.rate}
           data-reveal
         >
           <input type="hidden" name="lang" value={lang} />
@@ -46,12 +48,16 @@ export function Contact({ copy, lang }: { copy: SiteCopy["contact"]; lang: Lang 
 
           <div className="contact-form-row">
             <div className="contact-field">
-              <label htmlFor="c-name">{copy.name}</label>
-              <input id="c-name" type="text" name="name" required maxLength={100} autoComplete="name" />
+              <label htmlFor="c-name">
+                {copy.name} <span className="contact-optional">{copy.optional}</span>
+              </label>
+              <input id="c-name" type="text" name="name" maxLength={100} autoComplete="name" />
             </div>
             <div className="contact-field">
-              <label htmlFor="c-email">{copy.email}</label>
-              <input id="c-email" type="email" name="email" required maxLength={200} autoComplete="email" inputMode="email" />
+              <label htmlFor="c-email">
+                {copy.email} <span className="contact-optional">{copy.optional}</span>
+              </label>
+              <input id="c-email" type="email" name="email" maxLength={200} autoComplete="email" inputMode="email" />
             </div>
           </div>
 
