@@ -48,7 +48,8 @@
     "category": "Education",
     "shortDescription": "Moodle, STARS ve okul maili tek yerde",
     "macOS": {
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
     }
   }
 }

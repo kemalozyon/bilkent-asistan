@@ -82,6 +82,9 @@ jobs:
         run: |
           npm ci
           npx tauri build --bundles ${{ matrix.bundles }}
+      - name: macOS imzası geçerli mi (ad-hoc; bozuksa indirilen uygulama "hasarlı" görünür)
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict -vv ui/src-tauri/target/release/bundle/macos/*.app
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
