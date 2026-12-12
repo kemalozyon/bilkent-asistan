@@ -4,7 +4,7 @@ import { Glyph, Ic, RollText } from "./bits";
 /** Act 1 (#top): 460svh pinned obsidian hero with sweeping left cyan-cobalt studio beam (.home-glow),
  *  Satoshi Bold + Cormorant Garamond Italic lockup, infinite system marquee, and the interactive
  *  Blender-sculpted 3D mirror-chrome "B" orbiting across 4 editorial chapters. */
-export function Hero({ copy }: { copy: SiteCopy["hero"] }) {
+export function Hero({ copy, agentPrompt }: { copy: SiteCopy["hero"]; agentPrompt: string }) {
   return (
     <section id="top" className="hero" aria-labelledby="hero-h" data-hero-root>
       <div className="hero-stage">
@@ -43,6 +43,24 @@ export function Hero({ copy }: { copy: SiteCopy["hero"] }) {
               <a className="button" href="#ozellikler">
                 <RollText text={copy.ctaSecondary} />
               </a>
+            </div>
+            {/* One-line paste-to-agent install prompt (full text and copy; details in #kurulum) */}
+            <div className="hero-prompt">
+              <p className="hero-prompt-note">
+                <span className="hero-prompt-signed">{copy.noteSigned}</span>
+                <span className="hero-prompt-agent">
+                  <Ic name="claude" size={13} />
+                  {copy.noteAgent}
+                </span>
+              </p>
+              <div className="hero-prompt-bar">
+                <code className="hero-prompt-text" title={agentPrompt}>
+                  {agentPrompt}
+                </code>
+                <button type="button" className="hero-prompt-copy" data-copy={agentPrompt}>
+                  {copy.promptCopy}
+                </button>
+              </div>
             </div>
           </div>
         </div>

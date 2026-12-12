@@ -67,6 +67,9 @@ const tr = {
     sub: "Bilkent öğrencileri için üç okul sistemini kendi bilgisayarında salt okunur birleştiren, 32 Claude MCP aracı ve 08:30 sabah özeti sunan ücretsiz açık kaynak masaüstü uygulaması.",
     ctaPrimary: "Uygulamayı indir",
     ctaSecondary: "Modülleri incele",
+    noteSigned: "Uygulama henüz Apple imzalı değil: Mac'te ilk açılışta Sistem Ayarları → Gizlilik ve Güvenlik → “Yine de Aç”.",
+    noteAgent: "Hiç uğraşmak istemiyor musun? Bu metni Claude'a ver, o kursun; sertifika uyarısıyla da uğraşmazsın.",
+    promptCopy: "Kopyala",
     orbitAria: "3D B logosunu döndür: sürükle veya ok tuşlarını kullan. Sıfırlamak için Enter.",
     orbitHint: "3D modeli döndürmek için sürükle",
     marqueeLabel: "Bağlanan sistemler ve bileşenler",
@@ -337,7 +340,7 @@ const tr = {
       clientsLabel: "MCP destekleyen istemcilerle doğrudan çalışır:",
       promptLabel: "Ajana yapıştırılacak kurulum metni",
       agentPrompt:
-        'Bilkent Asistan MCP sunucusunu benim için kur ve bağla: uv kurulu değilse önce uv kur, "uv tool install bilkent-asistan" komutunu çalıştır, Moodle/STARS/okul maili kurulumu için "bilkent init" adımlarında bana rehberlik et ve kullandığım bu istemciye stdio MCP sunucusunu ("bilkent mcp install" veya mcpServers ayarına "uvx bilkent-asistan mcp") ekle. Kaynak depo: https://github.com/kemalozyon/bilkent-asistan',
+        'Bilkent Asistan MCP sunucusunu benim için kur ve bağla: uv kurulu değilse önce uv kur, sonra "uv tool install bilkent-asistan" komutunu çalıştır. Moodle/STARS/okul maili kurulumu için "bilkent init" komutunu kendi terminalimde çalıştırmamı söyle; şifrelerimi sohbette isteme. Ardından kullandığım bu istemciye stdio MCP sunucusunu ekle ("bilkent mcp install" ya da mcpServers ayarına "uvx bilkent-asistan mcp"). Kaynak depo: https://github.com/kemalozyon/bilkent-asistan',
       copyPromptCta: "Ajana yapıştırılacak komutu kopyala",
       items: [
         "Önerilen kullanım kolaylığı: terminal adımlarını ezberlemeden ajanına tek mesajla kurdur",
@@ -491,6 +494,9 @@ const en: SiteCopy = {
     sub: "Free open-source desktop app, 32-tool Claude MCP server and CLI for Bilkent students. Reads all three campus systems locally in read-only mode and prepares an 08:30 brief.",
     ctaPrimary: "Download the app",
     ctaSecondary: "See all modules",
+    noteSigned: "The app isn't Apple-signed yet: on first launch, go to System Settings → Privacy & Security → “Open Anyway”.",
+    noteAgent: "Don't want the hassle? Give this prompt to Claude and it installs everything, no certificate warnings.",
+    promptCopy: "Copy",
     orbitAria: "Rotate the 3D B emblem: drag or use the arrow keys. Press Enter to reset.",
     orbitHint: "Drag to rotate the 3D emblem",
     marqueeLabel: "Connected campus systems and local tools",
@@ -761,7 +767,7 @@ const en: SiteCopy = {
       clientsLabel: "Works directly with MCP-compatible clients:",
       promptLabel: "Prompt to paste into your AI agent",
       agentPrompt:
-        'Install and connect the Bilkent Asistan MCP server for me: install uv first if missing, run "uv tool install bilkent-asistan", guide me through "bilkent init" for Moodle/STARS/mail setup, and register the stdio MCP server ("bilkent mcp install" or mcpServers entry "uvx bilkent-asistan mcp") in this client. Repo: https://github.com/kemalozyon/bilkent-asistan',
+        'Install and connect the Bilkent Asistan MCP server for me: install uv first if missing, then run "uv tool install bilkent-asistan". For the Moodle/STARS/school mail setup, tell me to run "bilkent init" in my own terminal; never ask for my passwords in chat. Then register the stdio MCP server in this client ("bilkent mcp install", or an mcpServers entry running "uvx bilkent-asistan mcp"). Repo: https://github.com/kemalozyon/bilkent-asistan',
       copyPromptCta: "Copy agent setup prompt",
       items: [
         "Recommended ease of use: hand one message to your AI agent instead of typing setup commands manually",

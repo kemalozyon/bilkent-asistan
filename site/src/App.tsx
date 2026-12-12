@@ -31,7 +31,7 @@ export function App({ lang }: { lang: Lang }) {
       <SiteBar copy={c.nav} skip={c.skip} lang={lang} />
 
       <main id="main">
-        <Hero copy={c.hero} />
+        <Hero copy={c.hero} agentPrompt={c.install.mcp.agentPrompt} />
         <DailyFeatures copy={c.showcase} />
         <Architecture copy={c.architecture} />
         <ApproachSync copy={c.approach} />
