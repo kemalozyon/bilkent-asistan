@@ -3,6 +3,7 @@ name = "bilkent-asistan"
 version = "0.1.0"
 description = "Bilkent Asistan masaüstü uygulaması"
 authors = ["Kemal Özyön"]
+license = "MIT"
 edition = "2021"
 rust-version = "1.77"
 

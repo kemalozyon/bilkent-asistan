@@ -45,6 +45,10 @@
     "externalBin": [
       "binaries/bilkent-api"
     ],
+    "resources": {
+      "../../LICENSE": "LICENSE.txt",
+      "binaries/THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt"
+    },
     "category": "Education",
     "shortDescription": "Moodle, STARS ve okul maili tek yerde",
     "macOS": {

@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";
 import { renameSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { writeLicenses } from "./licenses.mjs";
 
 export const VIEWS = ["week", "grade", "gpa", "changes"];
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -32,4 +33,6 @@ if (process.argv.includes("--app")) {
     await one(`${view}.html`, outDir, i === 0);
     console.log(`ui_dist/${view}.html`);
   }
+  writeLicenses(here, `${outDir}/THIRD_PARTY_LICENSES.txt`);
+  console.log("ui_dist/THIRD_PARTY_LICENSES.txt");
 }

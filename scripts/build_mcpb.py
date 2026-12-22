@@ -51,7 +51,7 @@ def stage(version: str) -> Path:
     STAGE.mkdir(parents=True)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
     shutil.copytree(ROOT / "src" / "bilkent_asistan", STAGE / "src" / "bilkent_asistan", ignore=ignore)
-    for name in ("pyproject.toml", "uv.lock", "README.md"):
+    for name in ("pyproject.toml", "uv.lock", "README.md", "LICENSE"):
         shutil.copy2(ROOT / name, STAGE / name)
     shutil.copy2(ROOT / "packaging" / "mcpb" / "server.py", STAGE / "server.py")
     shutil.copy2(ROOT / "packaging" / "icon.png", STAGE / "icon.png")
