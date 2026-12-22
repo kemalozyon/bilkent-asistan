@@ -65,11 +65,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/bilkent_asistan"]
-artifacts = ["src/bilkent_asistan/ui_dist/*.html"]
+artifacts = ["src/bilkent_asistan/ui_dist/*.html", "src/bilkent_asistan/ui_dist/*.txt"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src/bilkent_asistan", "tests", "README.md", "pyproject.toml"]
-artifacts = ["src/bilkent_asistan/ui_dist/*.html"]
+artifacts = ["src/bilkent_asistan/ui_dist/*.html", "src/bilkent_asistan/ui_dist/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

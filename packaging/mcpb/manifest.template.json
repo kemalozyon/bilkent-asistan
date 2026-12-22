@@ -8,6 +8,7 @@
   "author": {
     "name": "Kemal Özyön"
   },
+  "license": "MIT",
   "icon": "icon.png",
   "server": {
     "type": "uv",

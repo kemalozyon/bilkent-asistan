@@ -232,3 +232,11 @@ allow_remote = true          # uzak sunucu ve Ollama bulut modelleri (:cloud) i�
 yeniler; diğer ayarlar ve yorumlar kalır.
 
 Veriler `~/.bilkent-asistan/` altında tutulur (`BILKENT_ASISTAN_HOME` ile değiştirilebilir).
+
+## Lisans
+
+[MIT](LICENSE) © 2026 Kemal Özyön. Bağımsız bir öğrenci projesidir; Bilkent Üniversitesi ile resmi bir bağı yoktur.
+"Bilkent", "Moodle" ve "STARS" ilgili sahiplerinin adlarıdır.
+
+Paketlerle gelen üçüncü taraf yazılımların lisansları derlemede toplanır ve `THIRD_PARTY_LICENSES.txt` olarak
+paketin içine konur (masaüstü uygulamasında kaynak klasöründe; macOS'ta `Contents/Resources/`).

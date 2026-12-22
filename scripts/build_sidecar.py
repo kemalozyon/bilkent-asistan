@@ -2,6 +2,7 @@
 
 PyInstaller tek dosya; içinde Python, bilkent_asistan (MCP Apps HTML'leri dahil), FastAPI/uvicorn
 ve STARS girişi için Playwright sürücüsü vardır (tarayıcı değil: kurulu Chrome/Edge kullanılır).
+Yanına, pakete giren üçüncü taraf lisanslarını da yazar (build_licenses.py → THIRD_PARTY_LICENSES.txt).
 Tauri, externalBin adının sonuna derlendiği platformun üçlüsünü ekler; bu yüzden ad `rustc -vV`'den alınır.
 
     uv run python scripts/build_sidecar.py
@@ -30,6 +31,10 @@ def target_triple() -> str:
 def main() -> None:
     if not list((ROOT / "src" / "bilkent_asistan" / "ui_dist").glob("*.html")):
         raise SystemExit("ui_dist boş: önce `cd ui && npm run build`")
+    licenses = ["uv", "run", "--extra", "app", "--with", PYINSTALLER, "python",
+                str(ROOT / "scripts" / "build_licenses.py"), "--pyinstaller"]
+    print("$", " ".join(licenses))
+    subprocess.run(licenses, cwd=ROOT, check=True)
     name = f"bilkent-api-{target_triple()}"
     work = ROOT / "build" / "sidecar"
     shutil.rmtree(work, ignore_errors=True)
